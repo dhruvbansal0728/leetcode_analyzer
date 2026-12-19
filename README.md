@@ -1,0 +1,124 @@
+# TLEscope · offline C++17 practice
+
+This folder is a self-contained Manifest V3 extension. The starting workspace contained a PDF only, so the analyzer and examples are original. No site checkout or server is needed.
+
+## Load the build
+
+1. Use Chrome 116 or newer. Open `chrome://extensions`, enable **Developer mode** and click **Load unpacked**.
+2. Select **`D:\projects\extension\dist`** on this machine. In another checkout, select the generated `dist` folder containing `manifest.json`.
+3. Open a standard LeetCode practice problem with the Description and Code panes visible. Select C++ and click TLEscope in the extensions menu. **LeetCode** mode mirrors the solution and reads the problem statement and constraints. Edit in LeetCode and watch the panel update within about a second.
+4. Expand **LeetCode constraints** to see the source text and dimension mapping. The extension automatically remembers recognized input sizes when you view a practice description, even with the panel closed. Open the scenario under the editor to check **Auto-saved locally**, adjust sizes or select **Forget saved sizes and pause**. **Resume auto-save** re-enables it for this problem. After loading or reloading the extension, refresh any already open practice tabs and allow Chrome site access for LeetCode.
+5. Use **Manual** to pause editor sync and edit a separate draft. The first switch copies the current solution if available. Later switches restore your draft. Nothing is written back to LeetCode. On ordinary unrelated pages the extension offers standalone examples.
+6. Two Sum and Majority Element also have original practice examples, comparisons, progressive hints, dry runs and revealable C++17 solutions. For Majority Element, clear **Majority guaranteed** in the facts section to require verification.
+
+After rebuilding, reload the extension on the extensions page and reopen its panel. A tab change locks the panel until the next toolbar click. Switching problems, navigating, or closing the panel can discard drafts. Keep a separate copy of code you need.
+
+### If the editor does not connect
+
+Live mode accepts standard HTTPS paths on `leetcode.com` and `www.leetcode.com` of the form `/problems/<slug>/` and `/problems/<slug>/description/`, including previously unseen slugs. Solution, submission and discussion routes do not activate reading. Keep the Code pane visible. If several editors are visible, focus your solution. The reader uses the full public Monaco model, including lines outside the viewport. If the site does not expose that model, switch to **Manual**. TLEscope withholds code estimates when the editor is missing, ambiguous, empty, over the size limit or set to a different language. Problem guidance may still appear independently.
+
+### How to interpret a report
+
+- **Your code** uses recognized source operations for time complexity, extra space and risk. When a size is unknown, recognized complexity can still be shown symbolically. Unsupported code gets a diagnostic. The extension does not automatically run, submit or change a solution.
+- **Recommended approach** uses local strategies for 72 named exercises. Next, **Solution reference** matches a problem slug to the offline index. These are independently reported topics, time and space bounds. Space conventions and variable names may differ from the analyzer. Some topics are broad categories. **Candidate from the problem wording** uses conditional patterns for remaining exercises. Check preconditions against the full task. The extension cannot prove the best algorithm for every problem. With no reliable match it shows a complexity target and a budget comparison when possible.
+- For a simple single-variable reference such as O(n), the panel can show a break-even coefficient. For a hypothetical cost of c × f(n) per case, divide the total budget in weighted units by cases × f(n). This gives the largest c that fits. Logarithms here use base two. Only recognized operations in the editor determine the code's TLE band.
+- A recommendation's **reference workload** is a separate illustrative implementation with its displayed formula, using the same case count, rate and budget. Some approaches depend on additional quantities such as the number of edges, tree height or output size. In those cases the panel may show complexity without a reference time. A reference risk never measures the code in the editor.
+- The English constraint reader understands ordinary inequalities, length aliases, superscripts, scientific notation, matrix dimensions, node counts and explicit time limits in seconds or milliseconds. It ignores element and target ranges as size limits. Check the displayed mapping when there are multiple sequences. The model supports two independent sizes. A recognized combined cap that conflicts with independent maxima requires smaller inputs before showing a numeric estimate. If the description is hidden, its markup changes, or a formula cannot be resolved, enter the sizes manually. Two Sum and Majority Element have catalog defaults.
+
+## Offline data and authorization
+
+[The pinned solution index](https://github.com/kamyu104/LeetCode-Solutions/tree/5fca6ffcdb3d447ed3406906496c95b737d89243) by kamyu104 supplies independent solution annotations under the [MIT license](public/LeetCode-Solutions-LICENSE.txt). The notice ships with the extension. The license covers the contributor's work. It does not establish redistribution rights for LeetCode's question bank. [LeetCode's terms](https://leetcode.com/terms/) restrict scraping and reserve rights in the content. No complete authorized dataset of question text and numeric constraints was verified. This build includes no bulk copy of statements, third-party solution code or judge data. The existing Alfa sample JSON is excluded.
+
+- `data/practice.sqlite` stores 4,138 unique problem IDs and slugs, categories, technique notes, reported complexity, source files and a revision. 3,690 entries link to C++ solutions. The Vite build converts 3,729 algorithmic entries to a read-only JS lookup, including 39 with language-independent guidance from other implementations. SQL, JS, pandas and shell tracks are excluded. Curated guidance takes priority. New, renamed and incorrectly indexed problems can miss or misidentify a reference. Check the problem number.
+- The SQLite `bounds` table has **two** built-in numeric records from TLEscope's original Two Sum and Majority Element examples. Other solution references do not supply constraints. In practice mode, explicit edits override detected page sizes. If no sizes are detected, the panel uses a saved size, then an optional imported record, then the built-in example. It keeps the dimensions of a detected record together. Unknown sizes suppress numeric predictions. A saved size can become outdated. Check it when the description is unavailable.
+- Auto-save uses a writable per-problem cache in Chrome's local extension storage. The bundled SQLite snapshot stays read-only. Two matching reads of a visible description are required. The capture script skips unresolved or ambiguous dimensions and preserves existing records on partial renders. It stores a slug key, positive n, optional m and any resolved combined size cap. Forgetting the record leaves only a pause flag for that slug. The extension never saves a draft, statement, account identifier, budget, rate or timing history. Standalone examples use their own defaults.
+- Scenario edits stay temporary unless you select **Save manual sizes**. **Reset to detected values** removes temporary overrides. Previously saved manual sizes remain the preferred fallback when the page has no sizes. Automatic records update separately. When a visible description changes, its current values still take priority over both saved sources.
+- A normal build reads the checked-in SQLite snapshot offline. The optional maintainer command `npm.cmd run db:refresh` downloads four pinned Markdown indexes and the license from GitHub, checks SHA-256 hashes, rebuilds SQLite, and replaces the snapshot after integrity checks. It does not contact LeetCode. Use Node 24 for built-in SQLite support.
+
+### Optional licensed size import
+
+Only use a file whose terms permit this use and bundling. Verify the grant manually. `scripts/bounds.ts` checks structure and attribution, and cannot verify legal rights. Supply a JSON object like this synthetic example, using the practice URL slug and independent positive integer sizes. Omit m for a single size. Exclude aggregate caps and unresolved formulas from this simple format.
+
+```json
+{
+  "source": "Synthetic example",
+  "permission": "Original test fixture",
+  "records": [{ "slug": "synthetic-example", "n": 20000, "m": 4 }]
+}
+```
+
+```powershell
+$env:TLESCOPE_BOUNDS = "D:\licensed-data\sizes.json"
+try { npm.cmd run build } finally { Remove-Item Env:TLESCOPE_BOUNDS }
+```
+
+The build imports the batch into a temporary SQLite table. Duplicate keys, extra record fields and invalid sizes fail the import. The source label and numeric entries are readable in the unpacked extension. Keep private grant details in the permission field or a separate record. Building again without the variable omits this overlay. The on-disk snapshot remains unchanged.
+
+## Reproduce
+
+Tested with Node 24.17.0 and npm 11.13.0 on Windows. Run from this directory in PowerShell. The install needs package access or a populated npm cache. Production analysis runs entirely offline.
+
+```powershell
+npm.cmd ci --no-audit --no-fund
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run build
+```
+
+`npm run build` also runs the type checker. `npm run dev` is an optional standalone UI preview without the extension APIs. Vite may warn about Lucide's React `use client` directives. The panel is client-only.
+
+### Additional checks
+
+```powershell
+# Optional, requires g++ on PATH or CXX pointing to a compatible compiler.
+npm.cmd run test:cpp
+
+# Chrome for Testing executable used for the local run
+$env:CHROME_PATH = "$env:LOCALAPPDATA\ms-playwright\chromium-1259\chrome-win64\chrome.exe"
+npm.cmd run smoke
+```
+
+For a fresh installation of the Playwright-managed Chrome for Testing binary, run `npx.cmd playwright-core install chromium`, leave `CHROME_PATH` unset, and run `npm.cmd run smoke` after the production build. The smoke harness uses a recent Chrome DevTools Protocol action command and an isolated, disposable profile with extension debugging enabled. It loads the unpacked build, intercepts synthetic practice-page navigations, triggers the toolbar action, and reloads the actual side panel with networking disabled. It checks worker results, keyboard focus, theme switching, a 300 px layout, comparison, hints, unsupported edits, missing timing, changed inputs, swapped problems, contest blocking and tab reset.
+
+The optional C++ harness compiles **only the five repository fixtures** from the two JSON files. It checks duplicate values, original indices, single-element inputs and the failure of unverified voting without a majority. Neither the harness nor a compiler ships with the extension.
+
+## Model and scope
+
+- The editor and analysis worker use the Lezer C++ grammar. Recognition is structural and deliberately limited to one function or snippet of up to 30,000 characters. It does not establish C++ correctness or resolve overloaded operators, full C++ scope, aliases or arbitrary types.
+- Supported patterns include increasing unit-step loops with constant starts, descending scans to zero, triangular starts `j = i` and `j = i + 1`, range loops, rectangular matrix scans and a standard inclusive binary search. Bounds include n, optional m, constants, input sizes and simple size aliases. The first two sequence parameters correspond to n and m. Independent nested work multiplies and consecutive blocks add. String and vector copies, set operations, simple stack and queue operations and selected standard library scans are also recognized.
+- Full-vector comparison sorting, integer map scans, vector copies and sized vectors have explicit models. Referenced input and fixed-size output are excluded from extra space. The sort stack is a typical implementation assumption. A map may hold one distinct key per element. Hash costs are expected and collision-sensitive. Full traversal and summed branches can overstate early-return costs. Recursion, unknown helpers, unresolved bounds and other detected unsupported constructs produce a diagnostic without timing.
+- Each scalar declaration and syntactic loop index setup costs one unit. Loop control and simple arithmetic cost five per iteration. A hash access adds 20. A tree access adds five per level, using at least one level and rounding log₂(size) up. Sorting uses 8n log₂ n and vector initialization uses three units per element. Arithmetic uses floating-point estimates, so extremely large totals can lose precision.
+- The n field and case count require positive integers. m is optional until the code needs it. Accepted forms include `10000`, `10,000`, `1e4` and `10^4`. The editable rate is in **millions of weighted units per second**. Clearing seconds or rate suppresses timing and risk. The initial one-second limit is a scenario.
+- Work for one maximum case is multiplied by the case count once, divided by the rate in units/s and divided by the shared limit. Low is below 0.5, Medium includes 0.5 and 1, and High exceeds 1. The crossing search brackets and bisects the first n strictly over budget, holding other inputs fixed. These uncalibrated bands describe budget consumption. They cannot predict a judge verdict or supply probabilities.
+
+### Reference checks
+
+One case, one second, 100 million units/s. Pair work is `2 + 5n + 5n(n−1)/2`. Complement hashing uses `2 + 65n`, including three modeled table accesses per iteration.
+
+| Method | n | Weighted units | Band |
+| --- | ---: | ---: | --- |
+| Pair search | 1,000 | 2,502,502 | Low |
+| Pair search | 5,000 | 62,512,502 | Medium |
+| Pair search | 6,324 | 99,998,252 | Medium |
+| Pair search | 6,325 | 100,029,877 | High |
+| Pair search | 10,000 | 250,025,002 | High |
+| Complement hashing | 10,000 | 650,002 | Low |
+
+## Privacy and boundaries
+
+The extension requests `activeTab`, `sidePanel`, `scripting` and `storage`. Automatic saving uses a persistent content-script declaration scoped to HTTPS `/problems/*` on leetcode.com and www.leetcode.com. The isolated top-frame script checks the practice path and document visibility before reading the rendered description. It never opens other pages or accesses the editor. If a single-page navigation starts outside the matched paths, reload the practice URL to activate the script. Hidden descriptions, unrecognized markup or very brief visits can leave sizes unsaved.
+
+The service worker classifies the active URL locally and sends the panel a mode, tab ID and revision. While the live panel is visible, it checks the granted active tab roughly every 650 ms. The editor reader checks the origin and practice path before reading the current C++ model through Monaco. Query strings and fragments do not supply facts. Recognized contest, live assessment and interview routes are blocked. Route detection cannot identify every restricted setting, especially custom domains or embedded assessments. Use only for permitted practice.
+
+There are no automatic clipboard reads, persistent drafts, account access, submissions, analytics, network services or execution of editor input. The panel passes source to its local worker in memory. The extension policy denies network connections. Paid AI, remote execution, publishing and full HackerRank support are outside this milestone.
+
+## Files and verification limits
+
+- `public/` contains the manifest and toolbar icons. Vite emits the panel, service worker and dedicated worker into `dist/`.
+- `vite.content.config.ts` bundles `src/capture.ts` as an independent content script. `src/description.ts` reads the visible description, and `src/sizes.ts` validates and serializes numeric bounds. The offline smoke test checks automatic saving before opening the panel, updates, navigation, fallback, pause and resume.
+- `scripts/build-database.mjs`, `scripts/bounds.ts` and `vite.config.ts` prepare the offline data. `src/database.ts` resolves sizes and records, `src/reference.ts` explains techniques, and `tests/database.test.ts` checks the source, index, fallback rules and optional imports.
+- `src/background.ts` and `src/context.ts` handle activation and navigation. `src/leetcode.ts` handles read-only editor sync. `src/main.tsx`, `Editor.tsx`, `Report.tsx` and `style.css` implement the panel.
+- `src/constraints.ts` parses visible problem bounds. `src/strategies.ts` contains the local approaches and conditional matching rules. `src/inputs.ts`, `recognize.ts`, `model.ts`, `analysis.ts`, `worker.ts` and `src/catalog/` implement validation, analysis and fixtures.
+- `tests/analysis.test.ts`, `tests/practice.test.ts` and `tests/leetcode.test.ts` cover the rules and reader guards. `scripts/` contains the optional Chrome and C++ checks, including constraint extraction, size overrides, solution changes and a practice problem absent from the catalog.
+
+Verified with headless Chrome for Testing 160.0.8195.19 against offline fixture pages running Monaco Editor 0.52.2. Monaco is a development dependency used by the smoke test only. The test exercises offscreen code, live edits, extra editors, missing models, language switches and manual draft isolation. The public LeetCode page returned HTTP 403 in the test browser, so the live site's editor configuration remains unverified. The user's regular browser profile, Chrome 116 itself, screen readers and judge runtime calibration also remain unverified.

@@ -1,0 +1,27 @@
+{
+  "id": 1,
+  "slug": "two-sum",
+  "name": "Two Sum",
+  "n": 10000,
+  "facts": {
+    "objective": "one-pair",
+    "indices": true,
+    "sorted": false,
+    "mayModify": null,
+    "guaranteed": true
+  },
+  "description": "Find one pair of distinct original indices whose values add to the target. The input can be unsorted. One answer exists.",
+  "hints": [
+    "For a value x, which other value would complete the sum?",
+    "Store the index of each earlier value. Look up target − x before inserting x so you can never use the same position twice."
+  ],
+  "trace": [
+    "Use [4, 1, 4] with target 8.",
+    "Index 0 needs 4. The table is empty, so store 4 → 0.",
+    "Index 1 needs 7. Store 1 → 1.",
+    "Index 2 needs 4. Return indices [0, 2] using the earlier 4."
+  ],
+  "counter": "For [1, 1, 1] and target 2, one stored index per value cannot enumerate all three pairs.",
+  "example": "std::vector<int> twoSum(\n    const std::vector<int>& a,\n    int target) {\n  for (int i = 0; i < a.size(); ++i) {\n    for (int j=i+1; j<a.size(); ++j) {\n      if (a[i] + a[j] == target)\n        return {i, j};\n    }\n  }\n  return {};\n}",
+  "solution": "std::vector<int> twoSum(\n    const std::vector<int>& a,\n    int target) {\n  std::unordered_map<int, int> seen;\n  int n = a.size();\n  for (int i = 0; i < n; ++i) {\n    if (seen.count(target - a[i]))\n      return {seen[target - a[i]], i};\n    seen[a[i]] = i;\n  }\n  return {};\n}"
+}

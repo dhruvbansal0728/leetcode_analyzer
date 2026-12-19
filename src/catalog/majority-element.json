@@ -1,0 +1,28 @@
+{
+  "id": 169,
+  "slug": "majority-element",
+  "name": "Majority Element",
+  "n": 50000,
+  "facts": {
+    "objective": "strict-majority",
+    "indices": false,
+    "sorted": null,
+    "mayModify": null,
+    "guaranteed": true
+  },
+  "description": "Return the value occurring more than half the time. The array is nonempty and a strict majority exists.",
+  "hints": [
+    "Could you remove two different values without changing which value has a strict majority?",
+    "Keep a candidate and a balance. At zero, choose the next value. Add one for a match and subtract one for a mismatch."
+  ],
+  "trace": [
+    "Read [7, 3, 3, 7, 7] from left to right.",
+    "7 sets the candidate to 7. The first 3 cancels it, leaving zero.",
+    "The next 3 becomes the candidate. A 7 cancels it.",
+    "The last 7 survives. Its balance is 1, but its frequency is 3 of 5."
+  ],
+  "counter": "For [1, 1, 2, 2, 3], the survivor is 3. There is no strict majority and 3 is not a mode.",
+  "example": "int majorityElement(\n    const std::vector<int>& a) {\n  std::map<int, int> counts;\n  for (int x : a) {\n    if (++counts[x] > a.size() / 2)\n      return x;\n  }\n  return 0;\n}",
+  "solution": "int majorityElement(\n    const std::vector<int>& a) {\n  int candidate = 0, balance = 0;\n  for (int x : a) {\n    if (balance == 0) candidate = x;\n    balance += (x == candidate) ? 1 : -1;\n  }\n  return candidate;\n}",
+  "verified": "std::optional<int> majorityElement(\n    const std::vector<int>& a) {\n  int candidate = 0, balance = 0;\n  for (int x : a) {\n    if (balance == 0) candidate = x;\n    balance += (x == candidate) ? 1 : -1;\n  }\n  int frequency = 0;\n  for (int x : a)\n    if (x == candidate) ++frequency;\n  if (frequency > a.size() / 2)\n    return candidate;\n  return std::nullopt;\n}"
+}
