@@ -1,6 +1,7 @@
 import { parser } from '@lezer/cpp'
 import type { SyntaxNode as Node } from '@lezer/common'
 import type { Work } from './model'
+import { breadthFirst, floodHelper, listPass, treeWalk } from './traversals'
 
 type Dim = 'n' | 'm'
 type Bound = { dim?: Dim; size: Work }
@@ -60,13 +61,22 @@ export function recognize(source: string, m?: number, symbolic = false) {
     throw Error('Line ' + line(node.from) + ' · ' + message)
   }
   let fn = ''
+  let helper: { name: string; node: Node } | undefined
   tree.iterate({
     enter(ref) {
       const node = ref.node
       if (ref.type.isError) fail(node, 'Could not parse this C++17 snippet.')
       if (node.name === 'FunctionDefinition') {
+        const flood = floodHelper(node, compact)
+        if (flood && !helper) {
+          helper = { name: flood, node }
+          return
+        }
         if (fn) fail(node, 'Analyze one function at a time.')
-        fn = compact(node.getChild('FunctionDeclarator')!.firstChild!)
+        const declarator = node.getChild('PointerDeclarator') ?? node
+        const name = declarator.getChild('FunctionDeclarator')?.firstChild
+        if (!name) fail(node, 'Unsupported function signature.')
+        fn = compact(name)
       }
       if (
         /^(DoStatement|GotoStatement|SwitchStatement|LambdaExpression|TryStatement|NewExpression|DeleteExpression|ThrowStatement|FieldDeclaration|ArrayDeclarator)$/.test(
@@ -91,6 +101,16 @@ export function recognize(source: string, m?: number, symbolic = false) {
   const tables = new Map<string, Table>()
   const buffers = new Map<string, string>()
   const matrices = new Set<string>()
+  const widths = new Map<string, Bound>()
+  const pointers = new Set<string>()
+  let treeRoot: string | undefined
+  let listMethod: string | undefined
+  let tableScan = false
+  let edgeList = false
+  let vertexCount = false
+  const adjacency = new Map<string, number>()
+  let bfs = false
+  let floodScan = false
   const ends = new Map<string, Bound>()
   let binary = false
   const loops: Loop[] = []
@@ -112,11 +132,16 @@ export function recognize(source: string, m?: number, symbolic = false) {
     const alias = bounds.get(raw)
     if (alias) return alias
     const width = /^(?:\(int\))?(\w+)\[\w+\]\.size\(\)$/.exec(raw)
-    if (width && matrices.has(width[1])) return dimensions.m
+    if (width && matrices.has(width[1])) return widths.get(width[1]) ?? dimensions.m
     const length = /^(?:\(int\))?(\w+)\.(?:size|length)\(\)$/.exec(raw)
     if (length) return arraySize(length[1], node)
     if (/^\d+$/.test(raw) && Number.isSafeInteger(Number(raw))) return { size: () => Number(raw) }
     fail(node, 'Unresolved bound “' + raw.slice(0, 50) + '”. Use n, m or an input size.')
+  }
+  function extent(raw: string, node: Node): Bound {
+    const base = resolve(raw.replace(/\+1$/, ''), node)
+    if (!raw.endsWith('+1')) return base
+    return { dim: base.dim, size: (n, m) => base.size(n, m) + 1 }
   }
   function add(node: Node, label: string, weight: Work, extra: Factor[] = [], setup = false) {
     // A dependent inner loop replaces the two independent iteration factors.
@@ -226,6 +251,21 @@ export function recognize(source: string, m?: number, symbolic = false) {
       const range = /^for\((?:const)?(?:int|char|auto|longlong)&?(\w+):(\w+)\)$/.exec(header)
       if (!range) fail(node, 'Unresolved range. Use a single input vector.')
       loop = { index: range[1], range: true, ...arraySize(range[2], node) }
+      if (adjacency.size && loop.dim === 'm' && !loops.length) {
+        const links = compact(body).replace(/[{}]/g, '').split(';').filter(Boolean)
+        const graph = /^(\w+)\[/.exec(links[0])?.[1]
+        if (graph && adjacency.has(graph)) {
+          const edge = loop.index
+          const forward = graph + '[' + edge + '[0]].push_back(' + edge + '[1])'
+          const backward = graph + '[' + edge + '[1]].push_back(' + edge + '[0])'
+          if (links.length > 2 || !links.every((link) => link === forward || link === backward))
+            fail(node, 'Unresolved adjacency construction.')
+          adjacency.set(graph, adjacency.get(graph)! + links.length)
+          allocate(node, 'Adjacency entries', ['m'])
+          add(node, 'Build adjacency lists from m edges', (_, m) => 5 * m!, ['m'])
+          return
+        }
+      }
       const cancellation = /if\((\w+)==0\)(\w+)=(\w+);\1\+=\(\3==\2\)\?1:-1;/.exec(compact(body))
       if (cancellation?.[3] === loop.index) voting = true
     } else {
@@ -285,6 +325,51 @@ export function recognize(source: string, m?: number, symbolic = false) {
 
   function declaration(node: Node) {
     const raw = compact(node)
+    const graph = /^vector<vector<int>>(\w+)\((\w+)\);$/.exec(raw)
+    if (graph && edgeList && !loops.length && bounds.get(graph[2]) === dimensions.n) {
+      adjacency.set(graph[1], 0)
+      allocate(node, 'One neighbor list per vertex', ['n'])
+      add(node, 'Initialize adjacency lists', (n) => 3 * n, ['n'])
+      return true
+    }
+    if (pointers.size && /^(?:ListNode\*|auto\*?)/.test(raw)) {
+      const initializers = raw
+        .replace(/^(?:ListNode\*|auto\*?)/, '')
+        .slice(0, -1)
+        .split(',')
+      const bindings = initializers.map((expr) => /^\*?(\w+)=(\w+)(?:->next)?$/.exec(expr))
+      if (
+        bindings.every(
+          (binding) => binding && (pointers.has(binding[2]) || ['nullptr', 'NULL'].includes(binding[2])),
+        )
+      ) {
+        for (const binding of bindings) pointers.add(binding![1])
+        add(node, 'Pointer setup', () => bindings.length)
+        return
+      }
+    }
+    const grid =
+      /^vector<vector<(int|bool|char|longlong)>>(\w+)\((\w+(?:\.(?:size|length)\(\))?(?:\+1)?),vector<\1>\((\w+(?:\.(?:size|length)\(\))?(?:\+1)?)(?:,-?\d+|,false|,true)?\)\);$/.exec(
+        raw,
+      )
+    if (grid) {
+      const [, , name, height, width] = grid
+      const rows = extent(height, node)
+      const cols = extent(width, node)
+      vectors.set(name, rows)
+      matrices.add(name)
+      widths.set(name, cols)
+      const factors = [rows.dim, cols.dim].filter((d): d is Dim => !!d)
+      allocate(node, 'Table ' + name + ' and its temporary row', factors)
+      add(
+        node,
+        'Table initialization including the temporary row',
+        (n, m) => 3 * (rows.size(n, m) + 1) * cols.size(n, m),
+        factors,
+      )
+      tableScan = true
+      return true
+    }
     const buffer = /^(stack|queue|deque|vector)<(?:int|char|longlong)>(\w+);$/.exec(raw)
     if (buffer) {
       if (loops.length) fail(node, 'Nested buffer lifetime is unsupported.')
@@ -301,17 +386,17 @@ export function recognize(source: string, m?: number, symbolic = false) {
       return
     }
     const vector =
-      /^(?:const)?vector<(?:int|char|bool|longlong)>(\w+)(?:=(\w+)|\((\w+(?:\.(?:size|length)\(\))?)(?:,\d+)?\));$/.exec(
+      /^(?:const)?vector<(?:int|char|bool|longlong)>(\w+)(?:=(\w+)|\((\w+(?:\.(?:size|length)\(\))?(?:\+1)?)(?:,-?\d+|,false|,true)?\));$/.exec(
         raw,
       )
     if (vector) {
       const [, name, copy, arg] = vector
-      const bound = copy ? arraySize(copy, node) : (vectors.get(arg) ?? resolve(arg, node))
+      const bound = copy ? arraySize(copy, node) : (vectors.get(arg) ?? extent(arg, node))
       vectors.set(name, bound)
       const factors = bound.dim ? [bound.dim] : []
       allocate(node, 'Extra vector ' + name, factors)
       add(node, 'Vector initialization', (n, m) => 3 * bound.size(n, m), factors)
-      return
+      return true
     }
     if (
       !/^(?:const\s+)?(?:unsigned\s+)?(?:int|long(?:\s+long)?|size_t|bool|double|float|char|auto)\s+/.test(
@@ -362,8 +447,44 @@ export function recognize(source: string, m?: number, symbolic = false) {
 
   function visit(node: Node) {
     const kind = node.name
-    if (kind === 'WhileStatement') return visitBinarySearch(node)
+    if (kind === 'FunctionDefinition' && node.from === helper?.node.from) return
+    if (kind === 'WhileStatement') {
+      if (adjacency.size && !loops.length) {
+        const walk = breadthFirst(node, compact)
+        const entries = walk && adjacency.get(walk.adjacency)
+        if (
+          !walk ||
+          !entries ||
+          buffers.get(walk.queue) !== 'queue' ||
+          vectors.get(walk.seen) !== dimensions.n
+        )
+          fail(node, 'Cannot verify a single enqueue per vertex.')
+        bfs = true
+        allocate(node, 'Queue with at most n marked vertices', ['n'])
+        add(node, 'BFS visits and vertex setup', (n) => 6 * n, ['n'])
+        add(node, 'BFS neighbor scans', (_, m) => 5 * entries * m!, ['m'])
+        return
+      }
+      if (!pointers.size) return visitBinarySearch(node)
+      const pass = listPass(node, pointers, compact)
+      if (!pass || loops.length)
+        fail(node, 'Cannot establish bounded list traversal. Check pointer progress.')
+      listMethod = pass.method
+      loops.push({ index: '', dim: 'n', size: pass.half ? (n) => Math.floor(n / 2) : dimensions.n.size })
+      add(node, pass.label, () => 5)
+      visit(node.lastChild!)
+      loops.pop()
+      return
+    }
     if (kind === 'CompoundStatement') {
+      if (treeRoot && node.parent?.name === 'FunctionDefinition') {
+        const walk = treeWalk(node, treeRoot, fn, compact)
+        if (!walk) fail(node, 'Unsupported tree recursion. Expected a null guard and one visit per child.')
+        allocate(node, 'Call stack follows tree height h, up to n frames on a skewed tree.', ['n'])
+        add(node, 'Depth-first traversal · n nodes and n + 1 null checks', (n) => 5 * n + n + 1, ['n'])
+        if (walk.locals) add(node, 'Local setup per visited node', (n) => walk.locals * n, ['n'])
+        return
+      }
       let returned = false
       for (const child of children(node)) {
         if (['{', '}', 'LineComment', 'BlockComment'].includes(child.name)) continue
@@ -375,9 +496,33 @@ export function recognize(source: string, m?: number, symbolic = false) {
     }
     if (kind === 'ForStatement' || kind === 'ForRangeLoop') return visitLoop(node)
     if (kind === 'ParameterDeclaration') {
+      const pointer = /^(?:const)?(ListNode|TreeNode)\*(\w+)$/.exec(compact(node))
+      if (pointer) {
+        if (node.parent!.getChildren('ParameterDeclaration').length !== 1)
+          fail(node, 'Expected one input list or tree.')
+        if (pointer[1] === 'TreeNode') treeRoot = pointer[2]
+        else pointers.add(pointer[2])
+        return
+      }
+      if (/^(?:int|size_t)\s+(?:n|numCourses|numNodes|vertices)$/.test(text(node).trim())) {
+        vertexCount = true
+        bounds.set(compact(node).replace(/^(int|size_t)/, ''), dimensions.n)
+      }
       const matrix = /^(?:const)?vector<vector<(?:int|char|longlong)>>(&?)(\w+)$/.exec(compact(node))
       if (matrix) {
         if (vectors.size) fail(node, 'A matrix needs both input dimensions.')
+        if (
+          vertexCount &&
+          /^(trust|edges|roads|prerequisites|connections|dislikes|relations)$/i.test(matrix[2])
+        ) {
+          edgeList = true
+          vectors.set(matrix[2], dimensions.m)
+          if (!matrix[1]) {
+            allocate(node, 'Copied edge pairs', ['m'])
+            add(node, 'Edge pair copy', (_, m) => 6 * m!, ['m'])
+          }
+          return
+        }
         matrices.add(matrix[2])
         vectors.set(matrix[2], dimensions.n)
         if (!matrix[1]) {
@@ -398,12 +543,36 @@ export function recognize(source: string, m?: number, symbolic = false) {
       } else if (!/^(?:const\s+)?(?:int|long|size_t|bool|double|float|char)\b/.test(text(node)))
         fail(node, 'Unsupported parameter type.')
     }
-    if (kind === 'Declaration') declaration(node)
+    if (kind === 'Declaration' && declaration(node)) return
     if (kind === 'CallExpression') {
       const call = compact(node.firstChild!)
       const [name, method] = call.split('.')
       const table = tables.get(name)
       if (call === fn) fail(node, 'Recursion requires a recurrence. No runtime estimate.')
+      if (helper && call === helper.name) {
+        const args = /^\((\w+),(\w+),(\w+)\)$/.exec(compact(node.getChild('ArgumentList')!))
+        if (
+          !args ||
+          !matrices.has(args[1]) ||
+          loops.length !== 2 ||
+          loops[0].index !== args[2] ||
+          loops[1].index !== args[3] ||
+          floodScan ||
+          loops[0].dim !== 'n' ||
+          loops[1].dim !== 'm'
+        )
+          fail(node, 'Expected a single flood fill site inside a rectangular grid scan.')
+        floodScan = true
+        add(
+          helper.node,
+          'Mark once per cell and check four neighbors',
+          (n, m) => 9 * n * m!,
+          ['n', 'm'],
+          true,
+        )
+        allocate(helper.node, 'Recursive flood fill may follow a path through the whole grid', ['n', 'm'])
+        return
+      }
       if (['accumulate', 'min_element', 'max_element', 'reverse'].includes(call)) {
         const scan = /^\w+\((\w+)\.begin\(\),\1\.end\(\)(?:,\w+)?\)$/.exec(compact(node))
         if (!scan) fail(node, 'Only full sequence scans are supported.')
@@ -487,6 +656,12 @@ export function recognize(source: string, m?: number, symbolic = false) {
   if (!terms.length) throw Error('No modeled work found. Include the loop or function body.')
   const hash = [...tables.values()].some((t) => t.hash && t.dim)
   function identifyMethod() {
+    if (floodScan) return 'Grid flood fill'
+    if (treeRoot) return 'Depth-first tree traversal'
+    if (listMethod) return listMethod
+    if (bfs) return 'Breadth-first graph traversal'
+    if (edgeList) return 'Graph edge list'
+    if (tableScan) return '2D table'
     if (binary) return 'Binary search'
     if (sorting) return 'Comparison sort'
     if (pair && !tables.size) return 'Pair search'
@@ -508,6 +683,6 @@ export function recognize(source: string, m?: number, symbolic = false) {
     terms,
     allocations,
     time: order(terms.map((t) => t.factors)),
-    space: order(allocations.map((a) => a.factors)),
+    space: treeRoot ? 'O(h)' : order(allocations.map((a) => a.factors)),
   }
 }

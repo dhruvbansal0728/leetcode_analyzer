@@ -49,7 +49,7 @@ export function parseConstraints(statement: string): Constraints {
   }
   for (const row of rows) {
     const text = row.replace(/\s*([.[\]])\s*/g, '$1').replace(/\.$/, '')
-    const nodeCount = /number of nodes\b.*?\[\s*0?\d+\s*,\s*([^\]]+)\]/i.exec(row)
+    const nodeCount = /number of (?:the )?nodes\b.*?\[\s*0?\d+\s*,\s*([^\]]+)\]/i.exec(row)
     if (nodeCount) record('nodes', number(nodeCount[1]))
     const words =
       /^(?:the )?(?:number of )?(nodes|vertices|edges|rows|cols)\b.*?(?:<=|at most)\s*(.+)$/i.exec(text)
@@ -79,11 +79,36 @@ export function parseConstraints(statement: string): Constraints {
     const lower = /^([^<>]+?)\s*(>=|>)\s*([^<>]+?)(?:>=|>|$)/.exec(text)
     if (!upper && !lower) continue
     const [, left, comparison, right] = (upper ?? lower)!
-    const cap = number(upper ? right : left)
+    const bound = upper ? right : left
+    const simpleGraph = /^min\(n\*\(n-1\)\/2,([0-9*^]+)\)$/i.exec(bound.replace(/\s/g, ''))
+    const cap = simpleGraph ? number(simpleGraph[1]) : number(bound)
     const names = (upper ? left : right).split(/\s*(?:,|==?|\band\b)\s*/).map((s) => s.trim())
     for (const name of names.filter(sizeToken)) record(name, cap && cap - (comparison.length === 1 ? 1 : 0))
   }
-  const distinct = [...new Set([...order].map(canon))]
+  // An edge has two endpoints. Its fixed width is not a third input dimension.
+  const edgeList = rows
+    .map(
+      (row) =>
+        /^(edges|roads|trust|prerequisites|connections|dislikes|relations)\[(?:i|j|0)\]\.length\s*==\s*2$/i.exec(
+          row,
+        )?.[1],
+    )
+    .find(Boolean)
+  const keys = [...new Set([...order].map(canon))]
+  const vertex = keys.find((key) => /^(n|numCourses|numNodes|vertices)$/i.test(key))
+  const maxVertices = limits.get('n')
+  if (
+    edgeList &&
+    maxVertices &&
+    maxVertices > 1 &&
+    rows.some((row) => row.replace(/\s/g, '') === edgeList + '.length==n-1')
+  ) {
+    record(edgeList + '.length', maxVertices - 1)
+  }
+  const distinct =
+    edgeList && vertex && keys.includes(edgeList + '.length')
+      ? [vertex, ...keys.filter((key) => key !== vertex && !key.startsWith(edgeList + '['))]
+      : keys
   const sizes = distinct.map((name) => {
     const bounds = [...limits].filter(([key]) => canon(key) === name).map(([, value]) => value)
     return { name, max: bounds.length ? Math.min(...bounds) : undefined }
