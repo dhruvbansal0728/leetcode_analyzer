@@ -2,7 +2,34 @@
 
 This folder is a self-contained Manifest V3 extension. The starting workspace contained a PDF only, so the analyzer and examples are original. No site checkout or server is needed.
 
-## Load the build
+## Chrome Web Store edition 0.2.0
+
+Click TLEscope on a supported practice URL to match the exercise locally. Paste your C++17 solution and either paste the constraints under **Paste constraints** or enter the maximum sizes under the editor. Check the inferred sizes before relying on a risk band. Use **Save sizes** to remember numeric bounds for that slug, or **Forget saved sizes** to remove them. On an ordinary web page the panel offers standalone examples.
+
+This edition requests only `activeTab` and `sidePanel`. It includes no content scripts or editor reader. See the [privacy policy](PRIVACY.md) and [listing and reviewer instructions](release/STORE-LISTING.md).
+
+Run from the repository root with Node 24 and Chrome for Testing. The browser installation can be skipped if `CHROME_PATH` points to a compatible executable.
+
+```powershell
+npm.cmd ci --no-audit --no-fund
+npm.cmd test
+npm.cmd run release
+npx.cmd playwright-core install chromium
+npm.cmd run smoke:store
+npm.cmd run screenshots
+# Optional, opens 20 practice pages online in a fresh Chrome profile
+npm.cmd run test:live
+```
+
+Load unpacked from `build/store` or upload **`release/TLEscope-0.2.0.zip`**. Release packaging checks the file list, worker, permissions and bundled code. The browser tests extract the actual ZIP. Screenshots also produce `release/TLEscope-store-kit.zip` with separate listing materials.
+
+In Chrome for Testing, 20/20 live page checks matched the expected URL slug, entered bounds, time, extra space and budget band. The [test scenarios](scripts/store-trials.mjs) supply original code and explicit sizes to the panel. They cover all three bands and include DP, graph, matrix, tree and linked list cases. These checks do not measure automatic page extraction, recommendation quality, judge accuracy or coverage across the full catalog.
+
+## Local developer edition
+
+The remaining setup and permission details describe the separate `npm.cmd run build` output in `dist`. It includes experimental automatic reading. Use it only where you have permission. Review the [site terms](https://leetcode.com/terms/) before use. Keep this build out of the store submission.
+
+### Load the build
 
 1. Use Chrome 116 or newer. Open `chrome://extensions`, enable **Developer mode** and click **Load unpacked**.
 2. Select **`D:\projects\extension\dist`** on this machine. In another checkout, select the generated `dist` folder containing `manifest.json`.
@@ -107,7 +134,7 @@ One case, one second, 100 million units/s. Pair work is `2 + 5n + 5n(n−1)/2`. 
 | Pair search | 10,000 | 250,025,002 | High |
 | Complement hashing | 10,000 | 650,002 | Low |
 
-## Privacy and boundaries
+## Developer build privacy and boundaries
 
 The extension requests `activeTab`, `sidePanel`, `scripting` and `storage`. Automatic saving uses a persistent content-script declaration scoped to HTTPS `/problems/*` on leetcode.com and www.leetcode.com. The isolated top-frame script checks the practice path and document visibility before reading the rendered description. It never opens other pages or accesses the editor. If a single-page navigation starts outside the matched paths, reload the practice URL to activate the script. Hidden descriptions, unrecognized markup or very brief visits can leave sizes unsaved.
 

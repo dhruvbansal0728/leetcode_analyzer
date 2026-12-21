@@ -22,6 +22,14 @@ const bfs =
   'bool validPath(int n,vector<vector<int>>& edges,int source,int destination){vector<vector<int>> adj(n);for(auto& e:edges){adj[e[0]].push_back(e[1]);adj[e[1]].push_back(e[0]);}vector<int> seen(n);queue<int> q;seen[source]=1;q.push(source);while(!q.empty()){int u=q.front();q.pop();if(u==destination)return true;for(int v:adj[u])if(!seen[v]){seen[v]=1;q.push(v);}}return false;}'
 
 describe('structured C++ traversals', () => {
+  it('accepts scalar arithmetic during pointer walks but rejects pointer rewiring', () => {
+    const scan = 'int f(ListNode* p){int x=0;while(p){x=2*x+p->val;p=p->next;}return x;}'
+    expect(run(scan).report?.current.time).toBe('O(n)')
+    expect(run(scan.replace('x=2*x+p->val;', '*p=*p;')).report).toBeUndefined()
+    const update = depth.replace('return 1+', 'if(root->left)root->left->val+=2*root->val;return 1+')
+    expect(run(update).report?.current.space).toBe('O(h)')
+    expect(run(update.replace('root->left->val+=2*root->val', 'root->left=root')).report).toBeUndefined()
+  })
   it('maps node-count wording and the number of edges in a tree', () => {
     expect(detectedSizes(parseConstraints('Constraints:\nThe number of the nodes is in [0, 10^4].'))).toEqual(
       { n: 10000 },

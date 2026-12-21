@@ -206,6 +206,17 @@ p {
 .facts ul {
   padding-left: 18px;
 }
+.facts textarea {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--paper);
+  padding: 10px;
+  font: 13px/1.5 Consolas, monospace;
+  resize: vertical;
+}
 .advice .reference {
   border-top: 1px solid var(--edge);
   margin-top: 9px;

@@ -27,6 +27,9 @@ import { autoKey, type Sizes } from './sizes'
 import { useLeetCode } from './leetcode'
 import './style.css'
 
+const storeBuild = import.meta.env.MODE === 'store'
+const useSource = storeBuild ? () => ({ statement: '', code: undefined, message: '' }) : useLeetCode
+
 function useContextLink() {
   const [context, set] = useState<Context>({ tabId: -1, mode: 'inactive', revision: 0 })
   useEffect(() => {
@@ -95,12 +98,16 @@ const labels = {
 }
 function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
   const problem = entryFor(slug)
-  const [live, sync] = useState(tabId !== undefined)
-  const [draft, edit] = useState<string | undefined>(live ? undefined : problem?.example)
-  const source = useLeetCode(live ? tabId : undefined, slug)
+  const [live, sync] = useState(!storeBuild && tabId !== undefined)
+  const [draft, edit] = useState<string | undefined>(tabId === undefined ? problem?.example : undefined)
+  const source = useSource(live ? tabId : undefined, slug)
   const code = (live ? source.code : draft) ?? ''
   const [large, expand] = useState(false)
-  const page = useMemo(() => parseConstraints(source.statement), [source.statement])
+  const [pasted, paste] = useState('')
+  const page = useMemo(() => {
+    if (!storeBuild) return parseConstraints(source.statement)
+    return parseConstraints(/^\s*constraints?\s*[:：]/im.test(pasted) ? pasted : 'Constraints:\n' + pasted)
+  }, [source.statement, pasted])
   const [overrides, set] = useState<Partial<Fields>>({})
   const [manual, setManual] = useState(() => {
     if (tabId === undefined) return
@@ -114,7 +121,7 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
   const [automatic, setAutomatic] = useState<Sizes | false>()
   const saved = manual ?? (automatic || undefined)
   useEffect(() => {
-    if (tabId === undefined) return
+    if (storeBuild || tabId === undefined) return
     const key = autoKey(slug)
     let initial = true
     const apply = (value: unknown) =>
@@ -138,10 +145,19 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
       chrome.storage.local.onChanged.removeListener(changed)
     }
   }, [slug, tabId])
-  const sizes = useMemo(
-    () => resolveSizes(slug, page, saved, tabId === undefined),
-    [slug, page, saved, tabId],
-  )
+  const sizes = useMemo(() => {
+    // A failed paste must not silently reuse a previous problem size for a new estimate.
+    if (storeBuild && pasted.trim() && !page.n?.max) {
+      return {
+        n: undefined,
+        m: page.m?.max,
+        combined: page.combined,
+        origin: 'Pasted limits',
+        changed: false,
+      }
+    }
+    return resolveSizes(slug, page, saved, tabId === undefined)
+  }, [slug, page, saved, tabId, pasted])
   const fields = useMemo(
     () => ({
       ...defaults,
@@ -154,21 +170,24 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
   )
   const provenance = (key: keyof Fields) => {
     if (key in overrides) return 'User entry'
-    if (key === 'n' || key === 'm') return sizes[key] ? sizes.origin : 'Unknown'
-    if (key === 'seconds' && page.seconds) return 'LeetCode'
+    if (key === 'n' || key === 'm') {
+      if (!sizes[key]) return 'Unknown'
+      return storeBuild && sizes.origin === 'LeetCode' ? 'Pasted limits' : sizes.origin
+    }
+    if (key === 'seconds' && page.seconds) return storeBuild ? 'Pasted limit' : 'LeetCode'
     return 'Default'
   }
-  const scenario = provenance('seconds') !== 'LeetCode'
+  const scenario = !page.seconds || 'seconds' in overrides
   const [guarantee, confirm] = useState(true)
   const { settings: validated, errors } = useMemo(() => validate(fields), [fields])
   const conflict = validated && sizeConflict({ ...page, combined: sizes.combined }, validated.n, validated.m)
   const settings = conflict ? undefined : validated
   async function storeSizes(action: 'manual' | 'forget' | 'resume') {
     try {
-      if (action === 'resume') {
+      if (!storeBuild && action === 'resume') {
         await chrome.storage.local.remove(autoKey(slug))
       } else if (action === 'forget') {
-        await chrome.storage.local.set({ [autoKey(slug)]: false })
+        if (!storeBuild) await chrome.storage.local.set({ [autoKey(slug)]: false })
         localStorage.removeItem(storageKey(slug))
         setManual(undefined)
       } else if (settings) {
@@ -199,23 +218,53 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
     <>
       <details className="facts">
         <summary>
-          {page.rows.length ? 'LeetCode constraints' : problem ? 'Catalog facts' : 'Problem constraints'}
+          {storeBuild && tabId !== undefined
+            ? 'Paste constraints'
+            : page.rows.length
+              ? 'LeetCode constraints'
+              : problem
+                ? 'Catalog facts'
+                : 'Problem constraints'}
           <ChevronDown size={14} />
         </summary>
+        {storeBuild && tabId !== undefined && (
+          <textarea
+            aria-label="Problem constraints"
+            maxLength={5000}
+            rows={3}
+            placeholder="1 ≤ nums.length ≤ 10^5"
+            value={pasted}
+            onChange={(e) => {
+              paste(e.target.value)
+              set(({ n, m, ...rest }) => rest)
+            }}
+          />
+        )}
+        {storeBuild && pasted.trim() && !page.n?.max && (
+          <p role="status">Maximum n unclear. Check the size fields below.</p>
+        )}
         {page.rows.length ? (
           <>
-            <ul>
-              {page.rows.map((row, index) => (
-                <li key={index}>{row}</li>
-              ))}
-            </ul>
+            {!storeBuild && (
+              <ul>
+                {page.rows.map((row, index) => (
+                  <li key={index}>{row}</li>
+                ))}
+              </ul>
+            )}
             <p>
               {page.n && 'n = ' + page.n.name}
               {page.m && ' · m = ' + page.m.name}
             </p>
           </>
         ) : (
-          !problem && <p>Open the problem description to read its constraints, or confirm the sizes below.</p>
+          !problem && (
+            <p>
+              {storeBuild
+                ? 'Paste size limits here or enter n and m below.'
+                : 'Open the problem description to read its constraints, or confirm the sizes below.'}
+            </p>
+          )
         )}
         {problem && (
           <p>
@@ -232,7 +281,7 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
           </label>
         )}
       </details>
-      {tabId !== undefined && (
+      {!storeBuild && tabId !== undefined && (
         <div className="source-mode" role="group" aria-label="Code source">
           <button aria-pressed={live} onClick={() => sync(true)}>
             <Radio size={15} /> LeetCode
@@ -261,7 +310,13 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
               <span className="live">Live · Read only</span>
             ) : (
               <>
-                <span>{code === problem?.example ? 'Catalog example' : 'User entry'}</span>
+                <span>
+                  {!code
+                    ? 'Paste your solution'
+                    : code === problem?.example
+                      ? 'Catalog example'
+                      : 'User entry'}
+                </span>
                 {problem && (
                   <button
                     title="Restore example"
@@ -337,7 +392,7 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
         </div>
         {Object.keys(overrides).length > 0 && (
           <button className="reset" onClick={() => set({})}>
-            Reset to detected values
+            {storeBuild ? 'Reset input fields' : 'Reset to detected values'}
           </button>
         )}
         {tabId !== undefined && (
@@ -351,24 +406,36 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
                   (saved.combined
                     ? ' · n ' + saved.combined.op + ' m ≤ ' + saved.combined.max.toLocaleString('en-US')
                     : '')
-                : automatic === false
-                  ? 'Auto-save paused for this problem.'
-                  : 'Detected sizes save automatically on this device. Code stays in memory.'}
+                : storeBuild
+                  ? 'Save only the numeric sizes for this problem on this device.'
+                  : automatic === false
+                    ? 'Auto-save paused for this problem.'
+                    : 'Detected sizes save automatically on this device. Code stays in memory.'}
             </p>
             {settings &&
-              (manual || 'n' in overrides || 'm' in overrides || (!page.n?.max && !saved)) &&
+              (storeBuild || manual || 'n' in overrides || 'm' in overrides || (!page.n?.max && !saved)) &&
               (!sizes.combined || settings.m) &&
               (!page.warning || sizes.combined) && (
                 <button className="save" onClick={() => storeSizes('manual')}>
-                  {manual ? 'Update manual sizes' : 'Save manual sizes'}
+                  {storeBuild
+                    ? manual
+                      ? 'Update sizes'
+                      : 'Save sizes'
+                    : manual
+                      ? 'Update manual sizes'
+                      : 'Save manual sizes'}
                 </button>
               )}
-            {(saved || automatic !== false) && (
+            {(saved || (!storeBuild && automatic !== false)) && (
               <button className="forget" onClick={() => storeSizes('forget')}>
-                {saved ? 'Forget saved sizes and pause' : 'Pause auto-save'}
+                {storeBuild
+                  ? 'Forget saved sizes'
+                  : saved
+                    ? 'Forget saved sizes and pause'
+                    : 'Pause auto-save'}
               </button>
             )}
-            {automatic === false && (
+            {!storeBuild && automatic === false && (
               <button className="resume" onClick={() => storeSizes('resume')}>
                 Resume auto-save
               </button>
@@ -382,7 +449,9 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
       </details>
       {sizes.changed && (
         <p className="notice">
-          Page sizes differ from your saved sizes. Page values take priority unless you edit them.
+          {storeBuild
+            ? 'Pasted limits override your saved sizes for this session.'
+            : 'Page sizes differ from your saved sizes. Page values take priority unless you edit them.'}
         </p>
       )}
       {page.warning && <p className="notice">{page.warning}</p>}

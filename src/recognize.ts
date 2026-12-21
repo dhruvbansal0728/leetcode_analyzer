@@ -242,15 +242,25 @@ export function recognize(source: string, m?: number, symbolic = false) {
     const body = node.lastChild!
     const header = compact(node).slice(0, compact(node).length - compact(body).length)
     let loop: Loop
+    let rowWidth: Bound | undefined
+    let copiesRow = false
     const reverse = /^for\((?:int|longlong)(\w+)=([^;]+)-1;\1>=0;(?:--\1|\1--)\)$/.exec(header)
     if (reverse) {
       const bound = resolve(reverse[2], node)
       loop = { index: reverse[1], limit: reverse[2], ...bound }
       add(node, 'Index setup', one, [], true)
     } else if (node.name === 'ForRangeLoop') {
-      const range = /^for\((?:const)?(?:int|char|auto|longlong)&?(\w+):(\w+)\)$/.exec(header)
+      const range =
+        /^for\((?:const)?(?:int|char|auto|longlong|vector<(?:int|char|bool|longlong)>)(?:const)?(&&?)?(\w+):(\w+)\)$/.exec(
+          header,
+        )
       if (!range) fail(node, 'Unresolved range. Use a single input vector.')
-      loop = { index: range[1], range: true, ...arraySize(range[2], node) }
+      const [, reference, index, input] = range
+      loop = { index, range: true, ...arraySize(input, node) }
+      if (matrices.has(input)) {
+        rowWidth = widths.get(input) ?? dimensions.m
+        copiesRow = !reference
+      }
       if (adjacency.size && loop.dim === 'm' && !loops.length) {
         const links = compact(body).replace(/[{}]/g, '').split(';').filter(Boolean)
         const graph = /^(\w+)\[/.exec(links[0])?.[1]
@@ -319,7 +329,26 @@ export function recognize(source: string, m?: number, symbolic = false) {
           : 'Loop iterations',
       () => 5,
     )
+    const previous = vectors.get(loop.index)
+    if (rowWidth) {
+      vectors.set(loop.index, rowWidth)
+      if (copiesRow) {
+        const width = rowWidth
+        const factors = width.dim ? [width.dim] : []
+        allocate(node, 'One temporary row at a time', factors)
+        add(
+          node,
+          'Row copied by value · use const auto& for read-only access',
+          (n, m) => 3 * width.size(n, m),
+          factors,
+        )
+      }
+    }
     visit(body)
+    if (rowWidth) {
+      if (previous) vectors.set(loop.index, previous)
+      else vectors.delete(loop.index)
+    }
     loops.pop()
   }
 

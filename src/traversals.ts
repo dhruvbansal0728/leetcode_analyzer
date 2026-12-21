@@ -93,7 +93,7 @@ export function listPass(loop: Node, pointers: Set<string>, compact: Compact) {
     body.some(
       (s) =>
         s.includes('->next') ||
-        s.includes('*') ||
+        /(^|[^\w)\]])\*/.test(s) ||
         /continue|break|goto/.test(s) ||
         [...pointers].some((p) => s.includes(p + '=') || s.includes(p + '++') || s.includes('++' + p)),
     )
@@ -127,11 +127,15 @@ export function treeWalk(body: Node, root: string, fn: string, compact: Compact)
   body.cursor().iterate((ref) => {
     const node = ref.node
     if (
-      /^(ForStatement|ForRangeLoop|WhileStatement|UpdateExpression|AssignmentExpression|GotoStatement|ContinueStatement|BreakStatement)$/.test(
+      /^(ForStatement|ForRangeLoop|WhileStatement|UpdateExpression|GotoStatement|ContinueStatement|BreakStatement)$/.test(
         node.name,
       )
     )
       valid = false
+    if (node.name === 'AssignmentExpression') {
+      const lhs = compact(node.firstChild!)
+      if (![root + '->val', root + '->left->val', root + '->right->val'].includes(lhs)) valid = false
+    }
     if (node.name === 'Declaration') {
       if (!/^(?:int|bool|longlong)\w+=/.test(compact(node))) valid = false
       locals += node.getChildren('InitDeclarator').length

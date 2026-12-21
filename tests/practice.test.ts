@@ -70,6 +70,30 @@ describe('Public constraints', () => {
   })
 })
 describe('Expanded analysis', () => {
+  it('charges matrix copies per row and releases temporary rows between iterations', () => {
+    const code = 'int f(vector<vector<int>>& grid){int s=0;for(auto row:grid)s+=row[0];return s;}'
+    expect(analyze(code).error).toMatch(/maximum m/)
+    expect(analyze(code, 500).report?.current).toMatchObject({
+      time: 'O(n m)',
+      space: 'O(m)',
+      units: 150500001,
+      timing: { band: 'High' },
+    })
+    expect(analyze(code.replace('auto row', 'const auto& row'), 500).report?.current).toMatchObject({
+      time: 'O(n)',
+      space: 'O(1)',
+      units: 500001,
+      timing: { band: 'Low' },
+    })
+    const nested = code
+      .replace('auto row', 'const vector<int>& row')
+      .replace('s+=row[0];', 'for(int x:row)s+=x;')
+    expect(analyze(nested, 3).report?.current).toMatchObject({
+      time: 'O(n m)',
+      space: 'O(1)',
+      units: 2000001,
+    })
+  })
   it('counts triangular loops with and without the diagonal', () => {
     const job = (code: string) =>
       runJob({ id: 1, slug: 'unknown', code, settings: { ...settings, n: 10 } }).report?.current

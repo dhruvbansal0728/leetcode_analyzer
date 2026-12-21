@@ -1,4 +1,5 @@
 // Chrome for Testing, with an isolated temporary profile. All exercise pages are synthetic.
+import { attach, until } from './chrome-panel.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
@@ -38,38 +39,6 @@ const context = await chromium.launchPersistentContext('', {
     '--load-extension=' + dist,
   ],
 })
-
-async function until(check, label) {
-  for (let i = 0; i < 100; i++) {
-    const value = await check()
-    if (value) return value
-    await delay(50)
-  }
-  throw Error('Timed out waiting for ' + label)
-}
-
-// A side panel is a separate Chrome target, outside Playwright's ordinary tabs.
-async function attach(browser, targetId) {
-  const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: false })
-  let seq = 0
-  return function send(method, params = {}) {
-    const id = ++seq
-    return new Promise((resolve, reject) => {
-      function receive(event) {
-        if (event.sessionId !== sessionId) return
-        const msg = JSON.parse(event.message)
-        if (msg.id !== id) return
-        browser.off('Target.receivedMessageFromTarget', receive)
-        if (msg.error) reject(Error(msg.error.message))
-        else resolve(msg.result)
-      }
-      browser.on('Target.receivedMessageFromTarget', receive)
-      browser
-        .send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id, method, params }) })
-        .catch(reject)
-    })
-  }
-}
 
 try {
   const worker =
@@ -171,7 +140,7 @@ try {
   }
   const visible = async (text) => {
     try {
-      await until(() => read('document.body.innerText.includes(' + JSON.stringify(text) + ')'), text)
+      await until(() => read('document.body?.innerText.includes(' + JSON.stringify(text) + ')'), text)
     } catch (error) {
       console.error(await read('document.body.innerText.slice(-1600)'))
       throw error
