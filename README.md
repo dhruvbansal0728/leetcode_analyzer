@@ -1,11 +1,12 @@
 # TLEscope · offline C++17 practice
 
-**[Open the web analyzer](https://dhruvbansal0728.github.io/leetcode_analyzer/)** · [Download the extension ZIP](https://github.com/dhruvbansal0728/leetcode_analyzer/releases/download/v0.2.0/TLEscope-0.2.0.zip) · [Release notes](https://github.com/dhruvbansal0728/leetcode_analyzer/releases/tag/v0.2.0) · [Privacy](PRIVACY.md)
+**[Install on Microsoft Edge](https://microsoftedge.microsoft.com/addons/detail/tlescope/kfgdhpmhpfcnaodggipfpjjbinibpbhj)** · **[Open the web analyzer](https://dhruvbansal0728.github.io/leetcode_analyzer/)** · [Download the extension ZIP](https://github.com/dhruvbansal0728/leetcode_analyzer/releases/download/v0.2.0/TLEscope-0.2.0.zip) · [Release notes](https://github.com/dhruvbansal0728/leetcode_analyzer/releases/tag/v0.2.0) · [Privacy](PRIVACY.md)
 
 Estimate C++17 time, extra space and timeout risk locally. The website and the Manifest V3 extension share the analyzer and the offline problem index. Use permitted practice exercises. Estimates depend on the input limits and the illustrative processing rate.
 
 ## Use the free versions
 
+- **Microsoft Edge** — Open the install link above in Edge, select **Get**, then **Add extension**. On a practice problem, open TLEscope from the Extensions menu and paste your C++17 code and constraints into the sidebar.
 - **Web** — Open the analyzer and try Two Sum. Select **Find problem** to search by name, number or practice URL. Use **Custom code** for an independent exercise. Paste a C++ function and constraints or enter your own input sizes. Once loaded, the tab can analyze code and switch exercises offline. Reloading or switching problems clears the draft.
 - **Extension preview** — Extract the prebuilt ZIP to a folder you will keep. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`. Only load trusted code. This preview needs manual updates. The release ZIP uses the manual-entry edition described below.
 

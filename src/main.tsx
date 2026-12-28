@@ -593,11 +593,11 @@ function App() {
           {webBuild && (
             <a
               className="download"
-              href="https://github.com/dhruvbansal0728/leetcode_analyzer/releases/latest"
+              href="https://microsoftedge.microsoft.com/addons/detail/tlescope/kfgdhpmhpfcnaodggipfpjjbinibpbhj"
               target="_blank"
               rel="noreferrer"
             >
-              Get extension ↗
+              Install on Edge ↗
             </a>
           )}
         </div>

@@ -111,6 +111,13 @@ export function WebPractice({ workspace }: { workspace: (slug: string) => ReactN
       <div className="site-info">
         <span>Code stays in this tab. Use only for permitted practice.</span>
         <a
+          href="https://github.com/dhruvbansal0728/leetcode_analyzer/releases/latest"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Extension ZIP
+        </a>
+        <a
           href="https://github.com/dhruvbansal0728/leetcode_analyzer/blob/main/PRIVACY.md"
           target="_blank"
           rel="noreferrer"
