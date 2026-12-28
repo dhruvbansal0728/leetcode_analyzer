@@ -9,8 +9,9 @@ import { loadBounds } from './scripts/bounds.ts'
 const database = fileURLToPath(new URL('./data/practice.sqlite', import.meta.url))
 const moduleName = 'virtual:practice-db'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
+  publicDir: mode === 'web' ? false : 'public',
   plugins: [
     {
       name: 'practice-db',
@@ -60,9 +61,9 @@ export default defineConfig({
   build: {
     target: 'chrome116',
     rolldownOptions: {
-      input: { panel: 'index.html', background: 'src/background.ts' },
+      input: mode === 'web' ? 'web.html' : { panel: 'index.html', background: 'src/background.ts' },
       output: {
-        entryFileNames: '[name].js',
+        entryFileNames: mode === 'web' ? 'assets/[name]-[hash].js' : '[name].js',
         codeSplitting: {
           groups: [
             { name: 'practice-db', test: /virtual:practice-db/ },
@@ -73,4 +74,4 @@ export default defineConfig({
     },
   },
   worker: { format: 'es' },
-})
+}))

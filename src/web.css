@@ -1,0 +1,265 @@
+.web {
+  font-size: 14px;
+  --width: 1190px;
+}
+.web header > div,
+.web main {
+  max-width: var(--width);
+}
+.web header > div {
+  height: 68px;
+  gap: 14px;
+}
+.web header strong {
+  font-size: 22px;
+  letter-spacing: -1px;
+}
+.web header .logo {
+  transform: scale(1.14);
+  margin-left: 2px;
+}
+.web a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.web .download {
+  background: #ca4111;
+  padding: 9px 15px;
+  color: white;
+  font-weight: 650;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.web .download:hover {
+  background: #ad3510;
+}
+.web main {
+  padding-top: 30px;
+}
+.web .problem-bar,
+.web .site-info,
+.web .actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.web .problem-bar {
+  justify-content: space-between;
+  margin-bottom: 18px;
+  gap: 15px;
+}
+.web .eyebrow {
+  color: var(--accent);
+  font-size: 11px;
+}
+.web h1 {
+  font-size: clamp(23px, 3vw, 31px);
+  margin: 3px 0 0;
+  line-height: 1.25;
+}
+.web h1 button {
+  font-weight: 700;
+  padding: 0;
+  text-align: left;
+  letter-spacing: -0.03em;
+}
+.web .actions button,
+.web dialog input {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 10px 14px;
+}
+.web .actions button:hover {
+  border-color: var(--accent);
+}
+.web dialog {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  width: min(520px, 94vw);
+  border-radius: 16px;
+  color: var(--ink);
+  padding: 22px;
+  box-shadow: 0 14px 52px #0a122950;
+}
+.web dialog::backdrop {
+  background: #08102499;
+}
+.web dialog input {
+  width: 100%;
+  margin: 12px 0 3px;
+}
+.web dialog p {
+  font-size: 13px;
+}
+.web .choices {
+  max-height: 48vh;
+  overflow-y: auto;
+}
+.web .choices button {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  padding: 12px 6px;
+}
+.web .choices small {
+  color: var(--green);
+}
+.web .desk {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: 1.06fr 1fr;
+  align-items: start;
+}
+.web .desk > * {
+  min-width: 0;
+}
+.web .source .cm-scroller {
+  font-size: 14px;
+  height: 306px;
+}
+.web .expanded .cm-scroller {
+  height: 70vh;
+}
+.web .toolbar {
+  height: 42px;
+  padding-left: 15px;
+}
+.web .toolbar span,
+.web .toolbar {
+  font-size: 13px;
+}
+.web .toolbar button svg {
+  width: 16px;
+  height: 16px;
+}
+.web .facts {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.web .facts summary {
+  height: 34px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.web .settings {
+  margin: 16px 0 0;
+  font-size: 13px;
+}
+.web .settings summary {
+  padding: 13px 16px;
+}
+.web .fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 16px;
+  gap: 13px;
+}
+.web .settings p {
+  margin: 0 16px 15px;
+}
+.web .card {
+  padding: 20px;
+}
+.web .advice,
+.web .comparison table,
+.web .evidence {
+  font-size: 13.5px;
+}
+.web .advice {
+  padding: 16px;
+}
+.web .advice h3 {
+  font-size: 18px;
+}
+.web .metrics b,
+.web .runtime b {
+  font-size: 18px;
+}
+.web .badge {
+  font-size: 13px;
+}
+.web .plot {
+  height: 114px;
+}
+.web .waiting {
+  text-align: center;
+  padding: 38px;
+  margin: 0 0 16px;
+}
+.web .waiting svg {
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+.web .waiting p {
+  margin-bottom: 0;
+}
+.web .site-info {
+  color: var(--muted);
+  gap: 14px;
+  font-size: 12px;
+  padding-top: 18px;
+  margin-top: 30px;
+  border-top: 1px solid var(--edge);
+}
+.web .site-info span {
+  margin-right: auto;
+}
+@media (max-width: 920px) {
+  .web {
+    --width: 700px;
+  }
+  .web .desk {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .web main {
+    padding-top: 18px;
+  }
+}
+@media (max-width: 540px) {
+  .web header > div {
+    gap: 6px;
+    height: 58px;
+  }
+  .web header strong {
+    font-size: 19px;
+  }
+  .web header .logo {
+    transform: none;
+  }
+  .web .local {
+    display: none;
+  }
+  .web .actions button,
+  .web .download {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .web .actions {
+    gap: 6px;
+  }
+  .web .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+  }
+  .web .card {
+    padding: 12px;
+  }
+  .web .metrics b,
+  .web .runtime b {
+    font-size: 14px;
+  }
+  .web .source .cm-scroller {
+    font-size: 12px;
+  }
+  .web .source:not(.expanded) .cm-scroller {
+    height: 238px;
+  }
+  .web .toolbar span {
+    font-size: 11px;
+  }
+  .web .site-info span {
+    width: 100%;
+  }
+}

@@ -4,5 +4,6 @@ build/
 release/*.zip
 release/*.png
 release/screenshots/
+release/edge/
 *.tsbuildinfo
 *.log

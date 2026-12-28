@@ -8,7 +8,8 @@ import { unzipSync } from 'fflate'
 import { attach, until } from './chrome-panel.mjs'
 
 const version = JSON.parse(readFileSync('package.json')).version
-const zip = unzipSync(readFileSync('release/TLEscope-' + version + '.zip'))
+const edge = process.argv.includes('--edge')
+const zip = unzipSync(readFileSync('release/TLEscope-' + (edge ? 'Edge-' : '') + version + '.zip'))
 const dist = mkdtempSync(path.join(tmpdir(), 'tlescope-check-'))
 const live = process.argv.includes('--live')
 const shots = process.argv.includes('--screenshots')
@@ -22,7 +23,9 @@ for (const [name, bytes] of Object.entries(zip)) {
   writeFileSync(file, bytes)
 }
 const context = await chromium.launchPersistentContext('', {
-  executablePath: process.env.CHROME_PATH || chromium.executablePath(),
+  ...(edge
+    ? { channel: 'msedge' }
+    : { executablePath: process.env.CHROME_PATH || chromium.executablePath() }),
   headless: !live,
   args: [
     '--enable-unsafe-extension-debugging',
@@ -154,9 +157,13 @@ try {
         await resize(470, 720, 2)
         if (scrollTo) {
           const top = await read(
-            'Math.floor(document.querySelector(' + JSON.stringify(scrollTo) + ').getBoundingClientRect().top + scrollY) - 8',
+            'Math.floor(document.querySelector(' +
+              JSON.stringify(scrollTo) +
+              ').getBoundingClientRect().top + scrollY) - 8',
           )
-          const bottom = await read('Math.ceil(document.querySelector("footer").getBoundingClientRect().bottom + scrollY)')
+          const bottom = await read(
+            'Math.ceil(document.querySelector("footer").getBoundingClientRect().bottom + scrollY)',
+          )
           await resize(470, bottom - top + 14, 2)
           await read('window.scrollTo(0,' + top + ')')
         }

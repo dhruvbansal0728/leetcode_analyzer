@@ -3,8 +3,10 @@ import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { relative, join } from 'node:path'
 import { zipSync, unzipSync } from 'fflate'
+import { notices } from './notices.mjs'
 
-const root = 'build/store/'
+const edge = process.argv.includes('--edge')
+const root = edge ? 'build/edge/' : 'build/store/'
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const manifest = json('public/manifest.json')
 assert.equal(manifest.version, json('package.json').version)
@@ -14,13 +16,7 @@ manifest.permissions = ['activeTab', 'sidePanel']
 manifest.description =
   'Analyze C++17 practice code, estimate timeout risk and compare algorithms in a local side panel. Paste code and input limits.'
 writeFileSync(root + 'manifest.json', JSON.stringify(manifest, null, 2) + '\n')
-const notices = []
-for (const [dir, pkg] of Object.entries(json('package-lock.json').packages)) {
-  if (!dir || pkg.dev) continue
-  const license = readFileSync(dir + '/LICENSE', 'utf8')
-  notices.push(dir.replace('node_modules/', '') + ' ' + pkg.version + '\n' + license)
-}
-writeFileSync(root + 'THIRD-PARTY-NOTICES.txt', notices.join('\n\n'))
+writeFileSync(root + 'THIRD-PARTY-NOTICES.txt', notices())
 writeFileSync(root + 'PRIVACY.txt', readFileSync('PRIVACY.md'))
 
 const files = {}
@@ -56,6 +52,6 @@ const zip = zipSync(files, { level: 9, mtime: new Date(2020, 0, 1) })
 const unpacked = unzipSync(zip)
 for (const [name, bytes] of Object.entries(files)) assert(bytes.equals(unpacked[name]), name)
 mkdirSync('release', { recursive: true })
-const file = 'release/TLEscope-' + manifest.version + '.zip'
+const file = 'release/TLEscope-' + (edge ? 'Edge-' : '') + manifest.version + '.zip'
 writeFileSync(file, zip)
 console.log(file, zip.length, 'bytes, SHA-256', createHash('sha256').update(zip).digest('hex'))

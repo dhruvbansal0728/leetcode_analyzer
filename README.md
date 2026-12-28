@@ -1,6 +1,30 @@
 # TLEscope · offline C++17 practice
 
-This folder is a self-contained Manifest V3 extension. The starting workspace contained a PDF only, so the analyzer and examples are original. No site checkout or server is needed.
+**[Open the web analyzer](https://dhruvbansal0728.github.io/leetcode_analyzer/)** · [Download the extension ZIP](https://github.com/dhruvbansal0728/leetcode_analyzer/releases/download/v0.2.0/TLEscope-0.2.0.zip) · [Release notes](https://github.com/dhruvbansal0728/leetcode_analyzer/releases/tag/v0.2.0) · [Privacy](PRIVACY.md)
+
+Estimate C++17 time, extra space and timeout risk locally. The website and the Manifest V3 extension share the analyzer and the offline problem index. Use permitted practice exercises. Estimates depend on the input limits and the illustrative processing rate.
+
+## Use the free versions
+
+- **Web** — Open the analyzer and try Two Sum. Select **Find problem** to search by name, number or practice URL. Use **Custom code** for an independent exercise. Paste a C++ function and constraints or enter your own input sizes. Once loaded, the tab can analyze code and switch exercises offline. Reloading or switching problems clears the draft.
+- **Extension preview** — Extract the prebuilt ZIP to a folder you will keep. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`. Only load trusted code. This preview needs manual updates. The release ZIP uses the manual-entry edition described below.
+
+## Build and verify the website and Edge edition
+
+Use Node 24 and run `npm.cmd ci --no-audit --no-fund` once. The website checks need Chrome for Testing (see Additional checks). Edge checks need an installed Microsoft Edge.
+
+```powershell
+npm.cmd run build:web
+npm.cmd run smoke:web
+npm.cmd run smoke:web -- --live
+npm.cmd run release:edge
+npm.cmd run smoke:edge
+npm.cmd run screenshots:edge
+```
+
+The website output is `build/web/`. GitHub Pages serves the root of the separate `gh-pages` branch. For a site update, publish only the tested contents of that directory, including `.nojekyll` and both license notices. The live test checks the deployed site and switches the browser offline after loading the app. The page uses a local worker and no extension APIs. The web and extension release scripts reject private bounds imports.
+
+Microsoft Partner Center takes `release/TLEscope-Edge-0.2.0.zip`. The [Edge listing](release/EDGE-LISTING.md) and `release/TLEscope-Edge-kit.zip` supply the separate metadata and artwork. Local verification used Edge 159. To reproduce the exact original public GitHub extension ZIP, use the `v0.2.0` tag and the Chrome release command below.
 
 ## Chrome Web Store edition 0.2.0
 

@@ -2,6 +2,8 @@ import { chromium } from 'playwright-core'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { zipSync } from 'fflate'
 
+const edge = process.argv.includes('--edge')
+const output = edge ? 'release/edge/' : 'release/'
 const images = [
   [
     'analysis',
@@ -30,10 +32,10 @@ const images = [
 ]
 const data = (path) => 'data:image/png;base64,' + readFileSync(path).toString('base64')
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || chromium.executablePath(),
+  ...(edge ? { channel: 'msedge' } : { executablePath: process.env.CHROME_PATH || chromium.executablePath() }),
 })
 const page = await browser.newPage()
-mkdirSync('release/screenshots', { recursive: true })
+mkdirSync(output + 'screenshots', { recursive: true })
 const style = `<style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% 35%,#264258 0%,transparent 60%),#0d1628;color:white;font-family:"Segoe UI",sans-serif;overflow:hidden}
 aside{position:absolute;left:80px;top:83px;width:545px}
@@ -90,7 +92,7 @@ try {
       await Promise.all(Array.from(document.images, (i) => i.decode()))
       await document.fonts.ready
     }, html)
-    await page.screenshot({ path: 'release/screenshots/' + name + '.png' })
+    await page.screenshot({ path: output + 'screenshots/' + name + '.png' })
   }
   await background(440, 280)
   await page.evaluate(async (src) => {
@@ -100,18 +102,19 @@ try {
     document.body.append(logo)
     await logo.decode()
   }, data('public/icon-128.png'))
-  await page.screenshot({ path: 'release/promo-440x280.png' })
+  await page.screenshot({ path: output + 'promo-440x280.png' })
+  const listing = edge ? 'EDGE-LISTING.md' : 'STORE-LISTING.md'
   const kit = {
-    'STORE-LISTING.md': readFileSync('release/STORE-LISTING.md'),
+    [listing]: readFileSync('release/' + listing),
     'PRIVACY.md': readFileSync('PRIVACY.md'),
     'icon-128.png': readFileSync('public/icon-128.png'),
-    'promo-440x280.png': readFileSync('release/promo-440x280.png'),
+    'promo-440x280.png': readFileSync(output + 'promo-440x280.png'),
   }
   for (const [name] of images) {
     const file = 'screenshots/' + name + '.png'
-    kit[file] = readFileSync('release/' + file)
+    kit[file] = readFileSync(output + file)
   }
-  writeFileSync('release/TLEscope-store-kit.zip', zipSync(kit))
+  writeFileSync(edge ? 'release/TLEscope-Edge-kit.zip' : 'release/TLEscope-store-kit.zip', zipSync(kit))
 } finally {
   await browser.close()
 }

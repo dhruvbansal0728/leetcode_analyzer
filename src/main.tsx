@@ -25,15 +25,17 @@ import { strategyFor } from './strategies'
 import { lookup, decodeSizes, encodeSizes, resolveSizes, storageKey } from './database'
 import { autoKey, type Sizes } from './sizes'
 import { useLeetCode } from './leetcode'
+import { WebPractice } from './WebPractice'
 import './style.css'
 
-const storeBuild = import.meta.env.MODE === 'store'
+const webBuild = import.meta.env.MODE === 'web'
+const storeBuild = webBuild || import.meta.env.MODE === 'store'
 const useSource = storeBuild ? () => ({ statement: '', code: undefined, message: '' }) : useLeetCode
 
 function useContextLink() {
   const [context, set] = useState<Context>({ tabId: -1, mode: 'inactive', revision: 0 })
   useEffect(() => {
-    if (!globalThis.chrome?.runtime?.id) {
+    if (webBuild || !globalThis.chrome?.runtime?.id) {
       set({ tabId: -1, mode: 'standalone', revision: 1 })
       return
     }
@@ -65,26 +67,43 @@ function useContextLink() {
 }
 
 type Pending = Omit<Request, 'settings'> & { settings?: Request['settings'] }
+// A loaded website must keep working offline across exercise changes.
+let webWorker: Worker | undefined
+let jobId = 0
 function useReport(request?: Pending) {
   const [response, set] = useState<{ request: Pending; result: Result }>()
   const worker = useRef<Worker>(null)
-  const serial = useRef(0)
   useEffect(() => {
-    const instance = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    const instance = webWorker ?? new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    if (webBuild) webWorker = instance
     worker.current = instance
-    return () => instance.terminate()
+    return () => {
+      if (!webBuild) instance.terminate()
+    }
   }, [])
   useEffect(() => {
     if (!request) return
-    const id = ++serial.current
+    const id = ++jobId
     const instance = worker.current!
     instance.onmessage = ({ data }: MessageEvent<Result>) => {
       if (data.id === id) set({ request, result: data })
     }
     instance.onerror = () =>
-      set({ request, result: { id, error: 'Analysis worker failed. Reopen the panel.' } })
+      set({
+        request,
+        result: {
+          id,
+          error: webBuild
+            ? 'Analysis worker failed. Reload the page.'
+            : 'Analysis worker failed. Reopen the panel.',
+        },
+      })
     const timer = window.setTimeout(() => instance.postMessage({ ...request, id }), 150)
-    return () => window.clearTimeout(timer)
+    return () => {
+      window.clearTimeout(timer)
+      instance.onmessage = null
+      instance.onerror = null
+    }
   }, [request])
   return response?.request === request ? response?.result : undefined
 }
@@ -214,11 +233,11 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
   )
   const result = useReport(request)
   const strategy = strategyFor(slug, page, settings, guarantee)
-  return (
+  const inputs = (
     <>
       <details className="facts">
         <summary>
-          {storeBuild && tabId !== undefined
+          {storeBuild && (tabId !== undefined || webBuild)
             ? 'Paste constraints'
             : page.rows.length
               ? 'LeetCode constraints'
@@ -227,7 +246,7 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
                 : 'Problem constraints'}
           <ChevronDown size={14} />
         </summary>
-        {storeBuild && tabId !== undefined && (
+        {storeBuild && (tabId !== undefined || webBuild) && (
           <textarea
             aria-label="Problem constraints"
             maxLength={5000}
@@ -347,7 +366,7 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
           />
         </section>
       )}
-      <details className="settings">
+      <details className="settings" open={webBuild || undefined}>
         <summary>
           <SlidersHorizontal size={16} />
           <span>
@@ -455,7 +474,22 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
         </p>
       )}
       {page.warning && <p className="notice">{page.warning}</p>}
+    </>
+  )
+  return (
+    <>
+      {webBuild ? <div className="inputs">{inputs}</div> : inputs}
       <div aria-live="polite">
+        {webBuild && !code && (
+          <div className="card waiting">
+            <CodeXml size={26} />
+            <h2>Ready for your C++17 code</h2>
+            <p>
+              Paste a function in the editor to see time and space complexity. Add the maximum input size to
+              estimate timeout risk.
+            </p>
+          </div>
+        )}
         {result?.report ? (
           <Results report={result.report} slug={slug} strategy={strategy} settings={settings} />
         ) : (
@@ -540,7 +574,7 @@ function App() {
   const context = useContextLink()
   const [dark, toggle] = useState(matchMedia('(prefers-color-scheme: dark)').matches)
   return (
-    <div className={dark ? 'app dark' : 'app'}>
+    <div className={'app' + (dark ? ' dark' : '') + (webBuild ? ' web' : '')}>
       <header>
         <div>
           <span className="logo" aria-hidden="true">
@@ -551,15 +585,29 @@ function App() {
           <strong>TLEscope</strong>
           <span className="local">
             <ShieldCheck size={15} />
-            Local only
+            {webBuild ? 'Analyzed locally' : 'Local only'}
           </span>
           <button title="Switch theme" aria-label="Switch theme" onClick={() => toggle(!dark)}>
             {dark ? <Sun /> : <Moon />}
           </button>
+          {webBuild && (
+            <a
+              className="download"
+              href="https://github.com/dhruvbansal0728/leetcode_analyzer/releases/latest"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Get extension ↗
+            </a>
+          )}
         </div>
       </header>
       <main>
-        <Practice key={context.tabId + '-' + context.revision} {...context} />
+        {webBuild ? (
+          <WebPractice workspace={(slug) => <Workspace key={slug} slug={slug} />} />
+        ) : (
+          <Practice key={context.tabId + '-' + context.revision} {...context} />
+        )}
       </main>
     </div>
   )
