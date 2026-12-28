@@ -29,8 +29,45 @@ import { WebPractice } from './WebPractice'
 import './style.css'
 
 const webBuild = import.meta.env.MODE === 'web'
-const storeBuild = webBuild || import.meta.env.MODE === 'store'
-const useSource = storeBuild ? () => ({ statement: '', code: undefined, message: '' }) : useLeetCode
+const edgeBuild = import.meta.env.MODE === 'edge'
+const manualOnly = webBuild || import.meta.env.MODE === 'store'
+const storeBuild = manualOnly || edgeBuild
+const useSource = manualOnly ? () => ({ statement: '', code: undefined, message: '' }) : useLeetCode
+const editorPreference = 'tlescope.connectEditor'
+
+function useEditorSync(tabId?: number) {
+  const [live, setLive] = useState(() => {
+    if (tabId === undefined || manualOnly) return false
+    if (!edgeBuild) return true
+    try {
+      return localStorage.getItem(editorPreference) === 'on'
+    } catch {
+      return false
+    }
+  })
+  const [saveFailed, setSaveFailed] = useState(false)
+  useEffect(() => {
+    if (!edgeBuild || tabId === undefined) return
+    // A switch to Manual also stops readers in other Edge windows.
+    function changed(event: StorageEvent) {
+      if (event.key === null || (event.key === editorPreference && event.newValue !== 'on')) setLive(false)
+    }
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [tabId])
+  function sync(enabled: boolean) {
+    setLive(enabled)
+    if (!edgeBuild) return
+    try {
+      if (enabled) localStorage.setItem(editorPreference, 'on')
+      else localStorage.removeItem(editorPreference)
+      setSaveFailed(false)
+    } catch {
+      setSaveFailed(true)
+    }
+  }
+  return { live, sync, saveFailed }
+}
 
 function useContextLink() {
   const [context, set] = useState<Context>({ tabId: -1, mode: 'inactive', revision: 0 })
@@ -117,7 +154,7 @@ const labels = {
 }
 function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
   const problem = entryFor(slug)
-  const [live, sync] = useState(!storeBuild && tabId !== undefined)
+  const { live, sync, saveFailed } = useEditorSync(tabId)
   const [draft, edit] = useState<string | undefined>(tabId === undefined ? problem?.example : undefined)
   const source = useSource(live ? tabId : undefined, slug)
   const code = (live ? source.code : draft) ?? ''
@@ -300,15 +337,15 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
           </label>
         )}
       </details>
-      {!storeBuild && tabId !== undefined && (
+      {!manualOnly && tabId !== undefined && (
         <div className="source-mode" role="group" aria-label="Code source">
           <button aria-pressed={live} onClick={() => sync(true)}>
-            <Radio size={15} /> LeetCode
+            <Radio size={15} /> {edgeBuild ? (live ? 'Live editor' : 'Connect editor') : 'LeetCode'}
           </button>
           <button
             aria-pressed={!live}
             onClick={() => {
-              if (draft === undefined) edit(code)
+              if (live && draft === undefined) edit(code)
               sync(false)
             }}
           >
@@ -316,6 +353,13 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
           </button>
         </div>
       )}
+      {edgeBuild && tabId !== undefined && !live && (
+        <p className="sync-info">
+          Connect once to read your C++ edits locally whenever you open TLEscope on a LeetCode practice
+          problem. Select Manual to disconnect.
+        </p>
+      )}
+      {saveFailed && <p role="alert">Could not save the editor preference. Check browser storage.</p>}
       {live && !code ? (
         <p className="notice" role="status">
           {source.message}

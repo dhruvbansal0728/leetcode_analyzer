@@ -13,8 +13,10 @@ assert.equal(manifest.version, json('package.json').version)
 assert(!process.env.TLESCOPE_BOUNDS, 'Clear TLESCOPE_BOUNDS before packaging a public release.')
 delete manifest.content_scripts
 manifest.permissions = ['activeTab', 'sidePanel']
-manifest.description =
-  'Analyze C++17 practice code, estimate timeout risk and compare algorithms in a local side panel. Paste code and input limits.'
+if (edge) manifest.permissions.push('scripting')
+manifest.description = edge
+  ? 'Connect your C++ editor on LeetCode practice pages or paste code to estimate complexity and timeout risk locally.'
+  : 'Analyze C++17 practice code, estimate timeout risk and compare algorithms in a local side panel. Paste code and input limits.'
 writeFileSync(root + 'manifest.json', JSON.stringify(manifest, null, 2) + '\n')
 writeFileSync(root + 'THIRD-PARTY-NOTICES.txt', notices())
 writeFileSync(root + 'PRIVACY.txt', readFileSync('PRIVACY.md'))
@@ -30,12 +32,20 @@ for (const path of readdirSync(root, { recursive: true, withFileTypes: true })) 
     name,
   )
   const bytes = readFileSync(root + name)
-  if (name.endsWith('.js'))
+  if (name.endsWith('.js')) {
+    const script = bytes.toString()
     assert.doesNotMatch(
-      bytes.toString(),
-      /chrome\.(?:scripting|storage)|executeScript\(|description_content|\.getEditors\(|\.getModels\(|\beval\(|new Function\(/,
+      script,
+      /chrome\.storage|description_content|problem-description|\beval\(|new Function\(/,
       'Unexpected executable capability in ' + name,
     )
+    if (edge && name === 'panel.js') {
+      assert.equal(script.match(/\.executeScript\(/g)?.length, 1, 'Expected only the editor reader')
+      assert.match(script, /\.getEditors\(/)
+    } else {
+      assert.doesNotMatch(script, /chrome\.scripting|executeScript\(|\.getEditors\(|\.getModels\(/)
+    }
+  }
   files[name] = bytes
 }
 for (const name of [

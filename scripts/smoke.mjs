@@ -5,31 +5,13 @@ import path from 'node:path'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
+import { practicePage, serveMonaco } from './practice-page.mjs'
 
 const dist = path.resolve('dist')
-const vs = path.resolve('node_modules/monaco-editor/min/vs')
 const fixture = (slug) => JSON.parse(readFileSync(path.resolve('src/catalog', slug + '.json'), 'utf8'))
 const two = fixture('two-sum')
 const majority = fixture('majority-element')
 
-function practicePage(source, description = '') {
-  // The solution extends beyond Monaco's virtualized viewport. The first model is unrelated.
-  const code = 'class Solution {\npublic:\n' + '// offscreen\n'.repeat(45) + source + '\n};'
-  return `<!doctype html><meta charset="utf-8"><title>Offline fixture</title>
-    <section data-track-load="description_content">${description}</section>
-    <aside>Constraints: 1 &lt;= n &lt;= 999999999</aside>
-    <div id="solution" style="width:600px;height:180px"></div>
-    <script src="/vs/loader.js"></script>
-    <script>
-      require.config({ paths: { vs: '/vs' } });
-      require(['vs/editor/editor.main'], () => {
-        monaco.editor.createModel('int unrelated = 42;', 'cpp');
-        window.solutionEditor = monaco.editor.create(document.getElementById('solution'), {
-          value: ${JSON.stringify(code)}, language: 'cpp', minimap: {enabled:false}
-        });
-      });
-    </script>`
-}
 const context = await chromium.launchPersistentContext('', {
   executablePath: process.env.CHROME_PATH || chromium.executablePath(),
   headless: true,
@@ -49,11 +31,6 @@ try {
   const unexpected = []
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url())
-    if (url.origin === 'https://leetcode.com' && url.pathname.startsWith('/vs/')) {
-      const file = path.resolve(vs, url.pathname.slice(4))
-      assert.ok(file.startsWith(vs + path.sep))
-      return route.fulfill({ path: file })
-    }
     if (!route.request().isNavigationRequest()) {
       unexpected.push(route.request().url())
       return route.abort()
@@ -92,6 +69,7 @@ try {
       : '<title>Offline fixture</title>'
     return route.fulfill({ body, contentType: 'text/html' })
   })
+  await serveMonaco(context)
   await context.setOffline(true)
   const cached = (slug) =>
     worker.evaluate(async (slug) => {

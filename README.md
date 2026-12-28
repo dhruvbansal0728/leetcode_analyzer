@@ -6,9 +6,17 @@ Estimate C++17 time, extra space and timeout risk locally. The website and the M
 
 ## Use the free versions
 
-- **Microsoft Edge** — Open the install link above in Edge, select **Get**, then **Add extension**. On a practice problem, open TLEscope from the Extensions menu and paste your C++17 code and constraints into the sidebar.
+- **Microsoft Edge** — Open the install link above in Edge, select **Get**, then **Add extension**. On a LeetCode practice problem, select C++ and open TLEscope from the Extensions menu. Version 0.2.0 requires pasting your code. Version 0.2.1 adds optional editor sync.
 - **Web** — Open the analyzer and try Two Sum. Select **Find problem** to search by name, number or practice URL. Use **Custom code** for an independent exercise. Paste a C++ function and constraints or enter your own input sizes. Once loaded, the tab can analyze code and switch exercises offline. Reloading or switching problems clears the draft.
 - **Extension preview** — Extract the prebuilt ZIP to a folder you will keep. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, choose **Load unpacked** and select the folder containing `manifest.json`. Only load trusted code. This preview needs manual updates. The release ZIP uses the manual-entry edition described below.
+
+### Connect your C++ editor in Edge 0.2.1
+
+Choose **Connect editor** once in the sidebar. TLEscope remembers this setting on your device. While the sidebar is open on the active practice problem, edits update the read-only preview and analysis automatically. Select **Manual** to disconnect and turn off future automatic connections. The extension never saves or submits your code.
+
+Keep the Code pane visible. If the connection stalls, focus your C++ editor and click the TLEscope toolbar icon again. Use Manual if the page does not expose a supported Monaco editor. The Edge edition reads only your solution. For exercises without known sizes, paste the constraints or enter the limits under the editor. Choose **Save sizes** to reuse them later.
+
+To try a local Edge build, disable any other TLEscope copy, open `edge://extensions`, enable **Developer mode** and **Load unpacked** from `build/edge` after running the release command below.
 
 ## Build and verify the website and Edge edition
 
@@ -20,14 +28,16 @@ npm.cmd run smoke:web
 npm.cmd run smoke:web -- --live
 npm.cmd run release:edge
 npm.cmd run smoke:edge
+# Optional signed-out Two Sum editor test with local examples
+npm.cmd run smoke:edge -- --live-editor
 npm.cmd run screenshots:edge
 ```
 
 The website output is `build/web/`. GitHub Pages serves the root of the separate `gh-pages` branch. For a site update, publish only the tested contents of that directory, including `.nojekyll` and both license notices. The live test checks the deployed site and switches the browser offline after loading the app. The page uses a local worker and no extension APIs. The web and extension release scripts reject private bounds imports.
 
-Microsoft Partner Center takes `release/TLEscope-Edge-0.2.0.zip`. The [Edge listing](release/EDGE-LISTING.md) and `release/TLEscope-Edge-kit.zip` supply the separate metadata and artwork. Local verification used Edge 159. To reproduce the exact original public GitHub extension ZIP, use the `v0.2.0` tag and the Chrome release command below.
+Microsoft Partner Center takes `release/TLEscope-Edge-0.2.1.zip`. The [Edge listing](release/EDGE-LISTING.md) and `release/TLEscope-Edge-kit.zip` supply the separate metadata and artwork. The Edge build adds `scripting` to `activeTab` and `sidePanel` for the opt-in editor connection. It has no persistent host permissions or background content scripts. To reproduce the original public GitHub extension ZIP, use the `v0.2.0` tag and the Chrome release command below.
 
-## Chrome Web Store edition 0.2.0
+## Chrome Web Store edition
 
 Click TLEscope on a supported practice URL to match the exercise locally. Paste your C++17 solution and either paste the constraints under **Paste constraints** or enter the maximum sizes under the editor. Check the inferred sizes before relying on a risk band. Use **Save sizes** to remember numeric bounds for that slug, or **Forget saved sizes** to remove them. On an ordinary web page the panel offers standalone examples.
 
@@ -46,7 +56,7 @@ npm.cmd run screenshots
 npm.cmd run test:live
 ```
 
-Load unpacked from `build/store` or upload **`release/TLEscope-0.2.0.zip`**. Release packaging checks the file list, worker, permissions and bundled code. The browser tests extract the actual ZIP. Screenshots also produce `release/TLEscope-store-kit.zip` with separate listing materials.
+Load unpacked from `build/store` or upload **`release/TLEscope-0.2.1.zip`**. Release packaging checks the file list, worker, permissions and bundled code. The browser tests extract the actual ZIP. Screenshots also produce `release/TLEscope-store-kit.zip` with separate listing materials.
 
 In Chrome for Testing, 20/20 live page checks matched the expected URL slug, entered bounds, time, extra space and budget band. The [test scenarios](scripts/store-trials.mjs) supply original code and explicit sizes to the panel. They cover all three bands and include DP, graph, matrix, tree and linked list cases. These checks do not measure automatic page extraction, recommendation quality, judge accuracy or coverage across the full catalog.
 

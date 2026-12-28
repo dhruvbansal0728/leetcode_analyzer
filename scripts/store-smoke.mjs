@@ -6,16 +6,20 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { unzipSync } from 'fflate'
 import { attach, until } from './chrome-panel.mjs'
+import { practicePage, serveMonaco } from './practice-page.mjs'
 
 const version = JSON.parse(readFileSync('package.json')).version
 const edge = process.argv.includes('--edge')
 const zip = unzipSync(readFileSync('release/TLEscope-' + (edge ? 'Edge-' : '') + version + '.zip'))
 const dist = mkdtempSync(path.join(tmpdir(), 'tlescope-check-'))
-const live = process.argv.includes('--live')
+const liveEditor = edge && process.argv.includes('--live-editor')
+const live = liveEditor || process.argv.includes('--live')
 const shots = process.argv.includes('--screenshots')
 const manifest = JSON.parse(Buffer.from(zip['manifest.json']))
-assert.deepEqual(manifest.permissions, ['activeTab', 'sidePanel'])
+assert.deepEqual(manifest.permissions, edge ? ['activeTab', 'sidePanel', 'scripting'] : ['activeTab', 'sidePanel'])
 assert.equal(manifest.content_scripts, undefined)
+assert.equal(manifest.host_permissions, undefined)
+const two = JSON.parse(readFileSync('src/catalog/two-sum.json'))
 for (const [name, bytes] of Object.entries(zip)) {
   const file = path.resolve(dist, name)
   assert(file.startsWith(dist + path.sep))
@@ -43,9 +47,12 @@ try {
     await context.route('**/*', (route) =>
       route.fulfill({
         contentType: 'text/html',
-        body: '<title>Test</title><p>Constraints: 1 ≤ n ≤ 999999</p>',
+        body: edge && new URL(route.request().url()).pathname === '/problems/two-sum/description/'
+          ? practicePage(two.example, '<p>Constraints:</p><ul><li>1 ≤ nums.length ≤ 999999</li></ul>')
+          : '<title>Test</title><p>Constraints: 1 ≤ n ≤ 999999</p>',
       }),
     )
+    if (edge) await serveMonaco(context)
     await context.setOffline(true)
   }
   const tabs = await browser.send('Target.getTargets', { filter: [{ type: 'tab' }] })
@@ -53,7 +60,7 @@ try {
     browser.send('Extensions.triggerAction', { id, targetId: tabs.targetInfos[0].targetId })
   const trials = live ? (await import('./store-trials.mjs')).trials : []
   const url = (slug) => 'https://leetcode.com/problems/' + slug + '/description/'
-  const initial = await page.goto(live ? url(trials[0][0]) : 'https://example.org/', {
+  const initial = await page.goto(liveEditor ? url('two-sum') : live ? url(trials[0][0]) : 'https://example.org/', {
     waitUntil: 'domcontentloaded',
     timeout: 25000,
   })
@@ -73,8 +80,14 @@ try {
     return response.result.value
   }
   const click = (selector) => read('document.querySelector(' + JSON.stringify(selector) + ').click()')
-  const visible = (text) =>
-    until(() => read('document.body?.innerText.includes(' + JSON.stringify(text) + ')'), text)
+  const visible = async (text) => {
+    try {
+      await until(() => read('document.body?.innerText.includes(' + JSON.stringify(text) + ')'), text)
+    } catch (error) {
+      console.error(await read('document.body?.innerText.slice(0, 1400)'))
+      throw error
+    }
+  }
   const type = async (selector, text) => {
     await read('document.querySelector(' + JSON.stringify(selector) + ').focus()')
     await send('Input.insertText', { text })
@@ -118,7 +131,43 @@ try {
   }
   const resize = (width, height, deviceScaleFactor = 1) =>
     send('Emulation.setDeviceMetricsOverride', { width, height, mobile: false, deviceScaleFactor })
-  if (live) {
+  async function checkEditor() {
+    await visible('Connect editor')
+    await visible('Paste your solution')
+    assert.equal(await read('document.querySelector(".cm-content").textContent'), '')
+    await click('.source-mode button:first-child')
+    await visible('Live · Read only')
+    await visible('250,025,002')
+    assert.equal(await read('document.querySelector(".cm-content").isContentEditable'), false)
+    await replaceSolution(two.solution)
+    await visible('650,002')
+    await visible('Already using the recommended approach')
+    assert.equal(await read('JSON.stringify(localStorage)'), '{"tlescope.connectEditor":"on"}')
+    await send('Page.reload')
+    await visible('Live · Read only')
+    await visible('650,002')
+    await click('.source-mode button:last-child')
+    await visible('User entry')
+    await replaceSolution(two.example)
+    await delay(1000)
+    await visible('650,002')
+    assert.equal(await read('localStorage.length'), 0)
+    await send('Page.reload')
+    await visible('Paste your solution')
+    console.log('Edge editor passed opt-in, full C++ read, live changes, reconnect and Manual disconnect.')
+  }
+  async function replaceSolution(source) {
+    if (!liveEditor) return page.evaluate((code) => window.solutionEditor.setValue(code), source)
+    // Disposable signed-out profile. Type only the local example, without running or submitting it.
+    await page.locator('.monaco-editor:not(.readonly) .view-lines:visible').click({ timeout: 15000 })
+    await page.keyboard.press('Control+a')
+    // Multiline keyboard input triggers Monaco's automatic closing braces.
+    await page.keyboard.insertText('class Solution { public: ' + source.replace(/\s+/g, ' ') + ' };')
+  }
+  if (liveEditor) {
+    await replaceSolution(two.example)
+    await checkEditor()
+  } else if (live) {
     let passed = 0
     for (const [slug, code, limits, sizes, time, space, band] of trials) {
       try {
@@ -209,6 +258,20 @@ try {
     await click('.forget')
     await visible('Maximum n unknown')
     assert.equal(await read('localStorage.length'), 0)
+    if (edge) {
+      await page.goto(url('two-sum'))
+      await page.waitForFunction(() => !!window.solutionEditor)
+      await action()
+      await checkEditor()
+      await click('.source-mode button:first-child')
+      await visible('250,025,002')
+      await page.evaluate(() => window.monaco.editor.setModelLanguage(window.solutionEditor.getModel(), 'python'))
+      await visible('Select C++')
+      assert.equal(await read('!!document.querySelector(".badge")'), false)
+      await page.goto('https://leetcode.com/contest/weekly/')
+      await visible('Practice only')
+      assert.equal(await read('!!document.querySelector(".source-mode")'), false)
+    }
     console.log(
       'Store ZIP passed offline panel, narrow viewport, matrix copy, save, deletion, navigation and blocked route checks.',
     )

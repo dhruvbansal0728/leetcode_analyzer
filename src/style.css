@@ -283,6 +283,12 @@ p {
 .source-mode button[aria-pressed='true'] svg {
   color: var(--green);
 }
+.sync-info {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
 .linked .toolbar .live {
   display: inline;
   color: #76dac3;

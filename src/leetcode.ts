@@ -70,18 +70,21 @@ async function snapshot(tabId: number, slug: Slug): Promise<Snapshot> {
   try {
     const tab = await chrome.tabs.get(tabId)
     if (!tab.active || identify(tab.url) !== slug) return { state: 'unavailable' }
-    const [[injection], [description]] = await Promise.all([
+    const [[injection], descriptions] = await Promise.all([
       chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: readEditor, args: [slug] }),
-      chrome.scripting.executeScript({
-        target: { tabId },
-        world: 'ISOLATED',
-        func: readDescription,
-        args: [slug],
-      }),
+      // Only the local developer edition reads the problem description.
+      import.meta.env.MODE === 'edge'
+        ? undefined
+        : chrome.scripting.executeScript({
+            target: { tabId },
+            world: 'ISOLATED',
+            func: readDescription,
+            args: [slug],
+          }),
     ])
-    if (!injection?.result || injection.documentId !== description?.documentId)
+    if (!injection?.result || (descriptions && injection.documentId !== descriptions[0]?.documentId))
       return { state: 'unavailable' }
-    const statement = description.result
+    const statement = descriptions ? descriptions[0].result : ''
     if (typeof statement !== 'string' || statement.length > 7500) return { state: 'unavailable' }
     const result = { ...injection.result, statement }
     if (result?.state === 'ready') {
