@@ -25,6 +25,7 @@ import { strategyFor } from './strategies'
 import { lookup, decodeSizes, encodeSizes, resolveSizes, storageKey } from './database'
 import { autoKey, type Sizes } from './sizes'
 import { useLeetCode } from './leetcode'
+import { HighlightedLimits } from './HighlightedLimits'
 import { WebPractice } from './WebPractice'
 import './style.css'
 
@@ -174,7 +175,14 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
     }
   })
   const [storageError, setStorageError] = useState(false)
-  const [automatic, setAutomatic] = useState<Sizes | false>()
+  const [automatic, setAutomatic] = useState<Sizes | false | undefined>(() => {
+    if (!edgeBuild || tabId === undefined) return
+    try {
+      return decodeSizes(localStorage.getItem(autoKey(slug)))
+    } catch {
+      return undefined
+    }
+  })
   const saved = manual ?? (automatic || undefined)
   useEffect(() => {
     if (storeBuild || tabId === undefined) return
@@ -244,6 +252,10 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
         await chrome.storage.local.remove(autoKey(slug))
       } else if (action === 'forget') {
         if (!storeBuild) await chrome.storage.local.set({ [autoKey(slug)]: false })
+        if (edgeBuild) {
+          localStorage.removeItem(autoKey(slug))
+          setAutomatic(undefined)
+        }
         localStorage.removeItem(storageKey(slug))
         setManual(undefined)
       } else if (settings) {
@@ -274,13 +286,15 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
     <>
       <details className="facts">
         <summary>
-          {storeBuild && (tabId !== undefined || webBuild)
-            ? 'Paste constraints'
-            : page.rows.length
-              ? 'LeetCode constraints'
-              : problem
-                ? 'Catalog facts'
-                : 'Problem constraints'}
+          {edgeBuild && tabId !== undefined
+            ? 'Problem constraints'
+            : storeBuild && (tabId !== undefined || webBuild)
+              ? 'Paste constraints'
+              : page.rows.length
+                ? 'LeetCode constraints'
+                : problem
+                  ? 'Catalog facts'
+                  : 'Problem constraints'}
           <ChevronDown size={14} />
         </summary>
         {storeBuild && (tabId !== undefined || webBuild) && (
@@ -360,6 +374,15 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
         </p>
       )}
       {saveFailed && <p role="alert">Could not save the editor preference. Check browser storage.</p>}
+      {edgeBuild && live && tabId !== undefined && (
+        <HighlightedLimits
+          tabId={tabId}
+          slug={slug}
+          saved={saved}
+          edited={!!pasted.trim() || 'n' in overrides || 'm' in overrides}
+          onSave={setAutomatic}
+        />
+      )}
       {live && !code ? (
         <p className="notice" role="status">
           {source.message}
@@ -481,7 +504,7 @@ function Workspace({ slug, tabId }: { slug: Slug; tabId?: number }) {
               (!page.warning || sizes.combined) && (
                 <button className="save" onClick={() => storeSizes('manual')}>
                   {storeBuild
-                    ? manual
+                    ? saved
                       ? 'Update sizes'
                       : 'Save sizes'
                     : manual

@@ -1,6 +1,6 @@
-# TLEscope 0.2.1 · Chrome Web Store submission
+# TLEscope 0.2.2 · Chrome Web Store submission
 
-Upload **TLEscope-0.2.1.zip** as the extension. Extract **TLEscope-store-kit.zip** separately for listing materials. The developer build in `dist/` has different permissions and behavior.
+Upload **TLEscope-0.2.2.zip** as the extension. Extract **TLEscope-store-kit.zip** separately for listing materials. The developer build in `dist/` has different permissions and behavior.
 
 ## Listing
 

@@ -48,7 +48,10 @@ try {
       route.fulfill({
         contentType: 'text/html',
         body: edge && new URL(route.request().url()).pathname === '/problems/two-sum/description/'
-          ? practicePage(two.example, '<p>Constraints:</p><ul><li>1 ≤ nums.length ≤ 999999</li></ul>')
+          ? practicePage(two.example, `<p>Constraints:</p>
+              <ul><li><code>2 ≤ nums.length ≤ 2 × 10<sup>3</sup></code></li>
+              <li><code>-10<sup>9</sup> ≤ nums[i] ≤ 10<sup>9</sup></code></li></ul>
+              <p id="invalid">1 ≤ target ≤ 999999</p><p id="other">n ≤ 3333</p>`)
           : '<title>Test</title><p>Constraints: 1 ≤ n ≤ 999999</p>',
       }),
     )
@@ -164,6 +167,59 @@ try {
     // Multiline keyboard input triggers Monaco's automatic closing braces.
     await page.keyboard.insertText('class Solution { public: ' + source.replace(/\s+/g, ' ') + ' };')
   }
+  async function checkHighlights() {
+    const select = (selector) => page.locator(selector).evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      window.getSelection().removeAllRanges()
+      window.getSelection().addRange(range)
+    })
+    const saved = () => read('localStorage.getItem("tlescope.auto.v1.two-sum")')
+    await select('#other')
+    await delay(1100)
+    assert.equal(await saved(), null)
+    await click('.highlight-limits input')
+    await visible('Highlight the constraint lines')
+    await delay(1100)
+    assert.equal(await saved(), null, 'ignore pre-existing selections')
+    await select('#invalid')
+    await visible('No clear sizes found')
+    assert.equal(await saved(), null)
+    // Drag across the rendered lines, including the superscript in the first line.
+    const first = await page.locator('section li code').first().boundingBox()
+    const last = await page.locator('section li code').last().boundingBox()
+    await page.mouse.move(first.x, first.y + first.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(last.x + last.width + 2, last.y + last.height / 2, { steps: 12 })
+    await page.mouse.up()
+    await visible('2,000 (saved)')
+    await visible('Low risk')
+    assert.deepEqual(JSON.parse(await saved()), { n: 2000 })
+    await select('#other')
+    await delay(1200)
+    assert.deepEqual(JSON.parse(await saved()), { n: 2000 })
+    await send('Page.reload')
+    await visible('2,000 (saved)')
+    await visible('Using saved sizes')
+    await click('.settings summary')
+    await click('.forget')
+    await visible('Highlight the constraint lines')
+    await delay(1200)
+    assert.equal(await saved(), null, 'forget must not recapture the old selection')
+    await visible('250,025,002')
+    await type('input[aria-label="Maximum n"]', '5')
+    await visible('Selection paused')
+    await select('section ul')
+    await delay(1200)
+    assert.equal(await saved(), null, 'a field override must pause capture')
+    await click('.reset')
+    await visible('Highlight the constraint lines')
+    await click('.highlight-limits input')
+    await select('#other')
+    await delay(1100)
+    assert.equal(await saved(), null)
+    console.log('Edge selection passed opt-in, superscripts, risk changes, persistence, forget and opt-out.')
+  }
   if (liveEditor) {
     await replaceSolution(two.example)
     await checkEditor()
@@ -265,6 +321,7 @@ try {
       await checkEditor()
       await click('.source-mode button:first-child')
       await visible('250,025,002')
+      await checkHighlights()
       await page.evaluate(() => window.monaco.editor.setModelLanguage(window.solutionEditor.getModel(), 'python'))
       await visible('Select C++')
       assert.equal(await read('!!document.querySelector(".badge")'), false)

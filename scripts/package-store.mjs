@@ -40,8 +40,9 @@ for (const path of readdirSync(root, { recursive: true, withFileTypes: true })) 
       'Unexpected executable capability in ' + name,
     )
     if (edge && name === 'panel.js') {
-      assert.equal(script.match(/\.executeScript\(/g)?.length, 1, 'Expected only the editor reader')
+      assert.equal(script.match(/\.executeScript\(/g)?.length, 2, 'Expected editor and selection readers')
       assert.match(script, /\.getEditors\(/)
+      assert.match(script, /\.cloneContents\(/)
     } else {
       assert.doesNotMatch(script, /chrome\.scripting|executeScript\(|\.getEditors\(|\.getModels\(/)
     }

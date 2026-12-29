@@ -2,6 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest'
 import { analyze, catalog } from '../src/analysis'
 import { readEditor } from '../src/leetcode'
 import { readDescription } from '../src/description'
+import { highlightedSizes, selectedLimits } from '../src/HighlightedLimits'
 
 const solution = `class Solution {
 public:
@@ -84,6 +85,27 @@ describe('injected reader guard', () => {
     vi.stubGlobal('window', { monaco: { editor: { getEditors } } })
     expect(readEditor('two-sum').state).toBe('unavailable')
     expect(readDescription('two-sum')).toBe('')
+    expect(selectedLimits('two-sum')).toBe('')
     expect(getEditors).not.toHaveBeenCalled()
   })
+})
+
+describe('highlighted limits', () => {
+  it('keeps the length cap and drops element values, targets, prose and timing', () => {
+    expect(highlightedSizes(
+      'Constraints:\n• 2 ≤ nums.length ≤ 10⁴\n-10^9 ≤ nums[i] ≤ 10^9\n-100 ≤ target ≤ 100\nTime limit: 1s',
+    )).toEqual({ n: 10000 })
+  })
+  it('keeps dimensions and combined limits together', () => {
+    expect(highlightedSizes('m == grid.length\nn == grid[i].length\n1 ≤ m ≤ 300\n1 ≤ n ≤ 200\nm * n ≤ 10^4'))
+      .toEqual({ n: 300, m: 200, combined: { op: '*', max: 10000 } })
+  })
+  it.each([
+    'target <= 400',
+    '1 ≤ nums[i] ≤ 10000',
+    'n <= 10^5\nm <= f(n)',
+    'n, m <= 50\nwords.length <= 200',
+    'n <= 400\nn * m <= 500',
+    'n <= 500\n' + 'other\n'.repeat(50),
+  ])('rejects unresolved selections %s', (text) => expect(highlightedSizes(text)).toBeUndefined())
 })
